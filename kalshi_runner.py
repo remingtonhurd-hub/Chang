@@ -213,14 +213,16 @@ def main():
                     if (sd == "yes" and (sp <= sk * (1.0 + cush_act) or sp <= prev_sp)) or (sd == "no" and (sp >= sk * (1.0 - cush_act) or sp >= prev_sp)):
                         continue
 
-                px = ask if (ask - bid) <= 2 else bid + 1
-                if api.get_balance_cents() < px + 22:
+                px = bid + 1 if (ask - bid) >= 2 else ask
+                cash_now = api.get_balance_cents()
+                q_sz = max(1, min(15, int((cash_now * 0.28) // (px + 6))))
+                if cash_now < (px + 6) * q_sz + 15 or len(pos) >= 2:
                     continue
-                r = api.place_order(t, sd, "buy", 1, px)
+                r = api.place_order(t, sd, "buy", q_sz, px)
                 oid = r.get("order", {}).get("order_id") or r.get("order_id") or r.get("id")
                 if oid:
-                    pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": mode, "px": px, "q": 1, "ts": now}
-                    print(f"[BUY][{mode}] {t} ({sd.upper()}) 1x @{px}c | Vol:{vol_pct:.2f}% | Strike:{sk}", flush=True)
+                    pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": mode, "px": px, "q": q_sz, "ts": now}
+                    print(f"[BUY][{mode}] {t} ({sd.upper()}) {q_sz}x @{px}c | Vol:{vol_pct:.2f}% | Strike:{sk}", flush=True)
                     lbal = 0.0
                     break
 
