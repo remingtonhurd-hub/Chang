@@ -223,7 +223,7 @@ def main():
                     mkt_map = {m.get("ticker"): m for m in raw}
                     ls = now
 
-                cand_mkts = mkts[:8] if len(pos) == 0 else [{"ticker": k} for k in list(pos.keys()) if isinstance(k, str) and k.startswith("KX")]
+                cand_mkts = mkts[:8] if len(pos) == 0 else [{"ticker": x["ticker"]} for x in pos if isinstance(x, dict) and x.get("ticker")]
                 obs = dict(zip([m["ticker"] for m in cand_mkts], pool.map(lambda m: (api.get_orderbook(m["ticker"], 5) if m.get("ticker") else {}), cand_mkts))) if cand_mkts else {}
 
                 for p in pos:
