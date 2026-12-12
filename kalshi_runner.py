@@ -166,10 +166,9 @@ def main():
                     pnl = (bid - st["et"]) * q - (fee(st["et"], q) + fee(bid, q))
                     api.place_order(t, sd, "sell", q, max(1, bid - 1))
                     with open(LOG_PATH, "a") as f:
-                        f.write(json.dumps({"ts": now, "event": "EXIT", "reason": rsn, "ticker": t, "side": sd, "qty": q, "entry": st["et"], "exit": bid, "pnl": pnl, "mode": st.get("mode", "ACTIVE")}) + "\n")
+                        f.write(json.dumps({"ts": now, "event": "EXIT", "reason": rsn, "ticker": t, "side": sd, "qty": q, "entry": st["et"], "exit": bid, "pnl": pnl, "net_pnl": pnl, "mode": st.get("mode", "ACTIVE")}) + "\n")
                     print(f"[EXIT][{st.get('mode','ACTIVE')}] {rsn} {t} @{bid}c ({pnl:+.1f}c)", flush=True)
-                    if rsn in ("STRIKE_LOSS", "HARD_FLOOR", "TIME_OUT") or pnl < 0:
-                        cd[t] = now + 900
+                    cd[t] = now + 900
                     state.pop(t, None)
                     lbal = 0.0
 
