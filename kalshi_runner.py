@@ -122,6 +122,36 @@ def load_state():
             except Exception: pass
     return cd, fills
 
+def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not key:
+        return True, "NO_KEY"
+    recent = []
+    try:
+        if log_path.exists():
+            for ln in log_path.open("r", errors="ignore").readlines()[-25:]:
+                d = json.loads(ln)
+                if d.get("event") == "EXIT":
+                    recent.append(f"{d.get('ticker')} {d.get('reason')} {d.get('pnl',0):+.0f}c")
+    except Exception:
+        pass
+    prompt = (
+        f"Strict Kalshi 15m crypto binary trade gatekeeper. Reply ONLY 'APPROVE: <reason>' or 'VETO: <reason>'.\n"
+        f"Ticker: {ticker} | Coin: {coin} | Side: {side.upper()} @ {ask}c (FV: {fv:.1f}c) | Time Left: {int(rem_s)}s\n"
+        f"Spot: {md.get('sp',0):.4f} | EMA9/21: {md.get('e9',0):.4f}/{md.get('e21',0):.4f} | RSI: {md.get('rsi',50):.1f} | OBI: {obi:.2f}\n"
+        f"BTC: {btc.get('sp',0):.0f} (EMA9/21: {btc.get('e9',0):.0f}/{btc.get('e21',0):.0f})\n"
+        f"Recent Exits: {' '.join(recent[-5:]) if recent else 'None'}\n"
+        f"Rules: VETO if choppy, repeated STRIKE_LOSS/HARD_FLOOR blowups, or time left < 180s with tight margin."
+    )
+    url = "https://googleapis.com"
+    body = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.1, "maxOutputTokens": 60}}
+    try:
+        resp = requests.post(url, headers={"x-goog-api-key": key}, json=body, timeout=3.0).json()
+        txt = resp["candidates"][0]["content"]["parts"][0]["text"].strip()
+        return txt.upper().startswith("APPROVE"), txt[:90]
+    except Exception as e:
+        return True, f"AI_FALLBACK({type(e).__name__})"
+
 def auto_hint(err, tb=""):
     m = re.search(r'kalshi_runner\.py", line (\d+)', tb or "")
     ln = int(m.group(1)) if m else 0
@@ -257,7 +287,13 @@ def main():
                 q_sz = max(1, min(15, max_q, int((bal * p_base * perf_weights.get(c, 1.0)) // (ask + 6))))
                 if bal < (ask + 6) * q_sz + 30 or len(pos) >= 2: continue
                 
-                r = api.place_order(t, sd, "buy", q_sz, ask)
+                ok_ai, rsn_ai = ai_gatekeeper(t, c, sd, ask, fv, rem_s, md, btc, obi, LOG_PATH)
+        if not ok_ai:
+            print(f"[AI VETO] {t} ({sd.upper()}) @{ask}c | {rsn_ai}", flush=True)
+            cd[t] = now + 60
+            continue
+        print(f"[AI APPROVE] {t} | {rsn_ai}", flush=True)
+        r = api.place_order(t, sd, "buy", q_sz, ask)
                 oid = r.get("order", {}).get("order_id") or r.get("order_id") or r.get("id")
                 if oid:
                     pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": "ACTIVE", "px": ask, "q": q_sz, "ts": now}
