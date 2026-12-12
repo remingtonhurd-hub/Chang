@@ -255,11 +255,11 @@ def main():
                 sp_hist[c].append(sp)
                 z = (sp - sk) / (sp * vol_pct / 100.0 + 1e-6) * (1 if sd == "yes" else -1)
                 fv = 100.0 * 0.5 * (1 + math.erf(z / math.sqrt(2 * (rem_s / 900.0 + 0.01))))
-                if fv - ask < 1.5: blk["FV"] = blk.get("FV", 0) + 1; continue
+                if not cfg.get("test_trade") and fv - ask < 1.5: blk["FV"] = blk.get("FV", 0) + 1; continue
 
                 # R/R Gate
                 rt_fee = fee(ask, 1) + fee(max(1, ask-10), 1)
-                if (97 - ask - rt_fee) / (10 + rt_fee) < 1.35: blk["RR"] = blk.get("RR", 0) + 1; continue
+                if not cfg.get("test_trade") and (97 - ask - rt_fee) / (10 + rt_fee) < 1.35: blk["RR"] = blk.get("RR", 0) + 1; continue
 
                 # Dynamic Sizing
                 p_base = 0.15 + 0.20 * (min(1.0, abs(obi) + abs(z)/3.0))
@@ -267,6 +267,11 @@ def main():
                 q_sz = max(1, min(15, max_q, int((bal * p_base * perf_weights.get(c, 1.0)) // (ask + 6))))
                 if bal < (ask + 6) * q_sz + 30 or len(pos) >= 2: continue
                 
+                if cfg.get("test_trade"):
+                    cfg["test_trade"] = False
+                    CFG_PATH.write_text(json.dumps(cfg, indent=2))
+                    q_sz = 1
+                    print(f"[TEST_TRADE] Firing 1x {c} {sd.upper()} @{ask}c", flush=True)
                 r = api.place_order(t, sd, "buy", q_sz, ask)
                 oid = r.get("order", {}).get("order_id") or r.get("order_id") or r.get("id")
                 if oid:
