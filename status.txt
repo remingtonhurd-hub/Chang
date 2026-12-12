@@ -1,5 +1,5 @@
-Updated: Sat Dec 12 13:43:40 2026
-Proc: RUNNING | Exits: 181 (W:102/L:79) | Net: -19.0c
+Updated: Sat Dec 12 13:44:44 2026
+Proc: DOWN | Exits: 181 (W:102/L:79) | Net: -19.0c
 
 === RECENT EXITS ===
 ACTIVE | RATCHET_WIN | KXDOGE15M-26DEC121230-30 | 73c->80c (+3.0c)
