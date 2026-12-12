@@ -1,5 +1,5 @@
-Updated: Sat Dec 12 14:03:44 2026
-Proc: RUNNING | Exits: 182 (W:102/L:80) | Net: -32.0c
+Updated: Sat Dec 12 14:04:47 2026
+Proc: DOWN | Exits: 182 (W:102/L:80) | Net: -32.0c
 
 === RECENT EXITS ===
 ACTIVE | HARD_FLOOR | KXBTC15M-26DEC121245-45 | 69c->50c (-68.0c)

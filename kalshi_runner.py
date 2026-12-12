@@ -122,6 +122,24 @@ def load_state():
             except Exception: pass
     return cd, fills
 
+def build_tape_summary(log_path, coin, side, ask):
+    if not log_path.exists(): return "No history"
+    exits = []
+    for ln in log_path.open("r", errors="ignore"):
+        try:
+            d = json.loads(ln)
+            if d.get("event") == "EXIT": exits.append(d)
+        except Exception: pass
+    if not exits: return "No exits"
+    def st_str(arr):
+        if not arr: return "0W-0L(0c)"
+        w = sum(1 for x in arr if float(x.get("pnl", 0)) > 0)
+        return f"{w}W-{len(arr)-w}L({sum(float(x.get('pnl',0)) for x in arr):+.0f}c)"
+    c_ex = [e for e in exits if coin in e.get("ticker", "").upper()]
+    s_ex = [e for e in exits if e.get("side") == side]
+    t_ex = [e for e in exits if (int(e.get("entry", 0)) // 10) == (ask // 10)]
+    return f"All:{st_str(exits)} | {coin}:{st_str(c_ex)} | {side.upper()}:{st_str(s_ex)} | {ask//10*10}s:{st_str(t_ex)}"
+
 def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
@@ -135,11 +153,14 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
                     recent.append(f"{d.get('ticker')} {d.get('reason')} {d.get('pnl',0):+.0f}c")
     except Exception:
         pass
+    tape_all = build_tape_summary(log_path, coin, side, ask)
+    strat = md.get("strat", "RUNNER")
     prompt = (
         f"Strict Kalshi 15m crypto binary trade gatekeeper. Reply ONLY 'APPROVE: <reason>' or 'VETO: <reason>'.\n"
         f"Ticker: {ticker} | Coin: {coin} | Side: {side.upper()} @ {ask}c (FV: {fv:.1f}c) | Time Left: {int(rem_s)}s\n"
         f"Spot: {md.get('sp',0):.4f} | EMA9/21: {md.get('e9',0):.4f}/{md.get('e21',0):.4f} | RSI: {md.get('rsi',50):.1f} | OBI: {obi:.2f}\n"
         f"BTC: {btc.get('sp',0):.0f} (EMA9/21: {btc.get('e9',0):.0f}/{btc.get('e21',0):.0f})\n"
+        f"Strategy Mode: {strat} | Full Tape: {tape_all}\n"
         f"Recent Exits: {' '.join(recent[-5:]) if recent else 'None'}\n"
         f"Rules: High-precision Kalshi 15m scalper across 15c-90c. APPROVE by default since math filters already passed. ONLY VETO if: (1) ask > 68c with time left < 240s, OR (2) YES while Vel < -0.04%, OR (3) NO while Vel > +0.04%. Ignore past losing streaks. "
         f"(1) YES needs EMA9 > EMA21 by >=0.08% & RSI 50-76; NO needs EMA9 < EMA21 by >=0.08% & RSI 24-50, matching BTC trend. "
@@ -219,7 +240,7 @@ def main():
 
                 if now - ls >= 25.0 or not mkts:
                     raw = [m for s in (cfg.get("series_tickers") or SERIES) for m in api.get_open_markets(s) if any(c in m["ticker"].upper() for c in COINS)]
-                    mkts = sorted([m for m in raw if 300 <= rem(m) <= 905], key=rem)
+                    mkts = sorted([m for m in raw if 45 <= rem(m) <= 3600], key=rem)
                     mkt_map = {m.get("ticker"): m for m in raw}
                     ls = now
 
@@ -234,7 +255,7 @@ def main():
                     if bid <= 0: continue
                     if not st:
                         coin_a = next((x for x in COINS if x in t.upper()), t.split("-")[0])
-                        st = state[t] = {"c": coin_a, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": "ACTIVE", "et": bid, "q": q, "pk": bid, "fl": bid - 11, "gt": None}
+                        st = state[t] = {"c": coin_a, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": md.get("strat", "RUNNER"), "et": bid, "q": q, "pk": bid, "fl": bid - 11, "gt": None}
 
                     st["pk"] = max(st["pk"], bid); gn = st["pk"] - st["et"]
                     need_c = fee(st["et"], 1) + fee(bid, 1) + 2
@@ -243,7 +264,7 @@ def main():
                     sp_now = mkt_data.get(st["c"], {}).get("sp", 0)
                     safe_win = rem_s <= 75 and bid >= 88 and sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now >= st["sk"] * 1.0015) or (sd == "no" and sp_now <= st["sk"] * 0.9985))
                     
-                    rsn = ("TARGET_97C" if bid >= 97 else "RATCHET_WIN" if st["gt"] and bid <= st["fl"] else "STRIKE_LOSS" if (sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now < st["sk"]) or (sd == "no" and sp_now > st["sk"])) and bid <= st["et"] - 5) else "HARD_FLOOR" if bid <= st["et"] - 6 else "TIME_OUT" if (rem_s <= 45 and not safe_win) else None)
+                    m_mode = st.get("mode", "RUNNER"); rsn = ("SCALP_WIN" if (m_mode == "MICRO_SCALP" and bid >= st["et"] + 4) else "SCALP_STOP" if (m_mode == "MICRO_SCALP" and bid <= st["et"] - 3) else "TARGET_97C" if bid >= 97 else "RATCHET_WIN" if st["gt"] and bid <= st["fl"] else "STRIKE_LOSS" if (sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now < st["sk"]) or (sd == "no" and sp_now > st["sk"])) and bid <= st["et"] - 5) else "HARD_FLOOR" if bid <= st["et"] - 6 else "TIME_OUT" if (rem_s <= 45 and not safe_win) else None)
                     if rsn:
                         pnl = (bid - st["et"]) * q - (fee(st["et"], q) + fee(bid, q))
                         sell_px = bid if rsn in ("TARGET_97C", "RATCHET_WIN") else max(1, bid - 1)
@@ -264,7 +285,9 @@ def main():
                     sd = "yes" if obi >= 0.08 else ("no" if obi <= -0.08 else None)
                     if not sd: continue
                     bid, ask = (yb, ya) if sd == "yes" else (nb, na)
-                    if (ask - bid) > 2 or not (25 <= ask <= 64): continue
+                    strat = "LATE_LOCK" if (rem_s <= 120 and 82 <= ask <= 91) else ("MICRO_SCALP" if (120 < rem_s <= 360 and 35 <= ask <= 65) else ("RUNNER" if (rem_s > 360 and 30 <= ask <= 62) else None))
+            if (ask - bid) > 2 or not strat: continue
+            md["strat"] = strat
 
                     # Filters: Trend + BTC Lead-Lag + Agree
                     if not md.get("agree"): continue
@@ -305,7 +328,7 @@ def main():
                     r = api.place_order(t, sd, "buy", q_sz, ask)
                     oid = r.get("order", {}).get("order_id") or r.get("order_id") or r.get("id")
                     if oid:
-                        pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": "ACTIVE", "px": ask, "q": q_sz, "ts": now}
+                        pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": md.get("strat", "RUNNER"), "px": ask, "q": q_sz, "ts": now}
                         print(f"[BUY] {t} ({sd.upper()}) {q_sz}x @{ask}c | FV:{fv:.1f} | RSI:{md['rsi']:.1f}", flush=True)
                         lbal = 0.0; break
 
