@@ -26,7 +26,7 @@ def qts(ob):
     yb, nb = (y[-1][0] if y else 0), (n[-1][0] if n else 0)
     ya, na = ((100 - nb) if nb else 100), ((100 - yb) if yb else 100)
     yv, nv = sum(q for _, q in y[-3:]), sum(q for _, q in n[-3:])
-    obi = (yv - nv) / (yv + nv) if (yv + nv) >= 25 else 0.0
+    obi = (yv - nv) / (yv + nv) if (yv + nv) >= 15 else 0.0
     return yb, ya, nb, na, obi
 
 def get_sp(c):
@@ -200,9 +200,9 @@ def main():
                 if (ask - bid) > 2:
                     continue
 
-                cush = 0.0007 if c in ("BTC", "ETH") else 0.0012
+                cush = 0.00035 if c in ("BTC", "ETH") else 0.0006
                 if mode == "QUIET":
-                    if not (58 <= bid <= 65) or not (240 <= rem_s <= 600):
+                    if not (60 <= bid <= 70) or not (180 <= rem_s <= 720):
                         continue
                     if (sd == "yes" and sp < sk * (1.0 + cush)) or (sd == "no" and sp > sk * (1.0 - cush)):
                         continue
