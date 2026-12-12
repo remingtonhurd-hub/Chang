@@ -285,9 +285,8 @@ def main():
                     sd = "yes" if obi >= 0.08 else ("no" if obi <= -0.08 else None)
                     if not sd: continue
                     bid, ask = (yb, ya) if sd == "yes" else (nb, na)
-                    strat = "LATE_LOCK" if (rem_s <= 120 and 82 <= ask <= 91) else ("MICRO_SCALP" if (120 < rem_s <= 360 and 35 <= ask <= 65) else ("RUNNER" if (rem_s > 360 and 30 <= ask <= 62) else None))
-            if (ask - bid) > 2 or not strat: continue
-            md["strat"] = strat
+                    md["strat"] = "LATE_LOCK" if (rem_s <= 120 and 82 <= ask <= 91) else ("MICRO_SCALP" if (120 < rem_s <= 360 and 35 <= ask <= 65) else ("RUNNER" if (rem_s > 360 and 30 <= ask <= 62) else ""));
+                    if (ask - bid) > 2 or not md["strat"]: continue
 
                     # Filters: Trend + BTC Lead-Lag + Agree
                     if not md.get("agree"): continue
