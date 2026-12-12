@@ -146,8 +146,8 @@ def main():
                 gn = st["pk"] - st["et"]
                 arm_delta = 2 if st.get("mode") == "QUIET" else 3
                 st["gt"] = st.get("gt") or (now if bid >= st["et"] + arm_delta else None)
-                if gn >= 5:
-                    st["fl"] = max(st["fl"], st["pk"] - 2)
+                if gn >= 6:
+                    st["fl"] = max(st["fl"], st["pk"] - 3)
                 elif st["gt"] and (now - st["gt"] >= 3):
                     st["fl"] = max(st["fl"], st["et"] + 1)
 
