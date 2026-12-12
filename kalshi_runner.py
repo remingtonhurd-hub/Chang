@@ -142,7 +142,7 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
         f"BTC: {btc.get('sp',0):.0f} (EMA9/21: {btc.get('e9',0):.0f}/{btc.get('e21',0):.0f})\n"
         f"Recent Exits: {' '.join(recent[-5:]) if recent else 'None'}\n"
         f"Rules: High-precision Kalshi 15m scalper across 15c-90c. VETO unless ALL align: "
-        f"(1) YES needs EMA9 > EMA21 & RSI 51-75; NO needs EMA9 < EMA21 & RSI 25-49, matching BTC EMA9/21 trend. "
+        f"(1) YES needs EMA9 > EMA21 by >=0.08% & RSI 52-74; NO needs EMA9 < EMA21 by >=0.08% & RSI 26-48, matching BTC trend. "
         f"(2) Price-tier check: If ask < 40c (underdog), VETO unless strong momentum & OBI >= 0.08; "
         f"if ask > 77c (high-prob lock), VETO unless time left <= 540s so reversal risk is low. "
         f"(3) VETO if time left < 210s, OBI < 0.03, or this coin lost its last 2 exits."
@@ -202,7 +202,7 @@ def main():
                 if pend:
                     if any(p.get("ticker") == pend["t"] for p in pos):
                         t, sd, px, pq = pend["t"], pend["sd"], pend["px"], pend["q"]
-                        state[t] = {"c": pend["c"], "sd": sd, "sk": pend.get("sk", 0), "mode": pend.get("mode", "ACTIVE"), "et": px, "q": pq, "pk": px, "fl": px - 10, "gt": None}
+                        state[t] = {"c": pend["c"], "sd": sd, "sk": pend.get("sk", 0), "mode": pend.get("mode", "ACTIVE"), "et": px, "q": pq, "pk": px, "fl": px - 6, "gt": None}
                         fills.append((t, sd, px))
                         with open(LOG_PATH, "a") as f:
                             f.write(json.dumps({"ts": now, "event": "FILL", "ticker": t, "side": sd, "qty": pq, "entry": px, "mode": state[t]["mode"]}) + "\n")
@@ -243,7 +243,7 @@ def main():
                     sp_now = mkt_data.get(st["c"], {}).get("sp", 0)
                     safe_win = rem_s <= 75 and bid >= 88 and sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now >= st["sk"] * 1.0015) or (sd == "no" and sp_now <= st["sk"] * 0.9985))
                     
-                    rsn = ("TARGET_97C" if bid >= 97 else "RATCHET_WIN" if st["gt"] and bid <= st["fl"] else "STRIKE_LOSS" if (sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now < st["sk"]) or (sd == "no" and sp_now > st["sk"])) and bid <= st["et"] - 8) else "HARD_FLOOR" if bid <= st["et"] - 10 else "TIME_OUT" if (rem_s <= 45 and not safe_win) else None)
+                    rsn = ("TARGET_97C" if bid >= 97 else "RATCHET_WIN" if st["gt"] and bid <= st["fl"] else "STRIKE_LOSS" if (sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now < st["sk"]) or (sd == "no" and sp_now > st["sk"])) and bid <= st["et"] - 5) else "HARD_FLOOR" if bid <= st["et"] - 6 else "TIME_OUT" if (rem_s <= 45 and not safe_win) else None)
                     if rsn:
                         pnl = (bid - st["et"]) * q - (fee(st["et"], q) + fee(bid, q))
                         sell_px = bid if rsn in ("TARGET_97C", "RATCHET_WIN") else max(1, bid - 1)
@@ -264,7 +264,7 @@ def main():
                     sd = "yes" if obi >= 0.08 else ("no" if obi <= -0.08 else None)
                     if not sd: continue
                     bid, ask = (yb, ya) if sd == "yes" else (nb, na)
-                    if (ask - bid) > 2 or not (15 <= ask <= 90): continue
+                    if (ask - bid) > 2 or not (25 <= ask <= 62): continue
 
                     # Filters: Trend + BTC Lead-Lag + Agree
                     if not md.get("agree"): continue
@@ -281,7 +281,7 @@ def main():
                     sp_hist[c].append(sp)
                     z = (sp - sk) / (sp * vol_pct / 100.0 + 1e-6) * (1 if sd == "yes" else -1)
                     fv = 100.0 * 0.5 * (1 + math.erf(z / math.sqrt(2 * (rem_s / 900.0 + 0.01))))
-                    if fv - ask < 0.5: continue
+                    if fv - ask < 1.2: continue
 
                     # R/R Gate
                     rt_fee = fee(ask, 1) + fee(max(1, ask-10), 1)
