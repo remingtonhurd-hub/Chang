@@ -26,7 +26,7 @@ def qts(ob):
     yb, nb = (y[-1][0] if y else 0), (n[-1][0] if n else 0)
     ya, na = ((100 - nb) if nb else 100), ((100 - yb) if yb else 100)
     yv, nv = sum(q for _, q in y[-3:]), sum(q for _, q in n[-3:])
-    obi = (yv - nv) / (yv + nv) if (yv + nv) >= 12 else 0.0
+    obi = (yv - nv) / (yv + nv) if (yv + nv) >= 25 else 0.0
     return yb, ya, nb, na, obi
 
 def get_sp(c):
@@ -146,10 +146,10 @@ def main():
                 gn = st["pk"] - st["et"]
                 arm_delta = 2 if st.get("mode") == "QUIET" else 3
                 st["gt"] = st.get("gt") or (now if bid >= st["et"] + arm_delta else None)
-                if st["gt"] and (now - st["gt"] >= 3 or gn >= 5):
+                if gn >= 5:
+                    st["fl"] = max(st["fl"], st["pk"] - 2)
+                elif st["gt"] and (now - st["gt"] >= 3):
                     st["fl"] = max(st["fl"], st["et"] + 1)
-                elif gn >= 10 or (bid >= 78 and gn >= 4):
-                    st["fl"] = max(st["fl"], st["et"] + (6 if gn >= 14 else 2))
 
                 sp_now = get_sp(st.get("c", ""))
                 sk_now = float(st.get("sk", 0) or 0) or float(mkt_map.get(t, {}).get("floor_strike") or 0)
@@ -200,15 +200,17 @@ def main():
                 if (ask - bid) > 2:
                     continue
 
+                cush = 0.0007 if c in ("BTC", "ETH") else 0.0012
                 if mode == "QUIET":
                     if not (58 <= bid <= 65) or not (240 <= rem_s <= 600):
                         continue
-                    if (sd == "yes" and sp < sk * 1.0008) or (sd == "no" and sp > sk * 0.9992):
+                    if (sd == "yes" and sp < sk * (1.0 + cush)) or (sd == "no" and sp > sk * (1.0 - cush)):
                         continue
                 else:
+                    cush_act = 0.0005 if c in ("BTC", "ETH") else 0.0010
                     if not (64 <= bid <= 76) or not (210 <= rem_s <= 850):
                         continue
-                    if (sd == "yes" and (sp <= sk * 1.0006 or sp <= prev_sp)) or (sd == "no" and (sp >= sk * 0.9994 or sp >= prev_sp)):
+                    if (sd == "yes" and (sp <= sk * (1.0 + cush_act) or sp <= prev_sp)) or (sd == "no" and (sp >= sk * (1.0 - cush_act) or sp >= prev_sp)):
                         continue
 
                 px = ask if (ask - bid) <= 2 else bid + 1
