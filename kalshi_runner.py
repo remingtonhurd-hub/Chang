@@ -50,7 +50,7 @@ def get_market_data(coins, last_data, pool):
     k_map = {"BTC": "XXBTZUSD", "ETH": "XETHZUSD", "SOL": "SOLUSD", "XRP": "XXRPZUSD", "DOGE": "XDGUSD"}
     k_url = "https://api.kraken.com/0/public/Ticker?pair=" + ",".join(k_map.values())
     try:
-        kr = HTTP.get(k_url, timeout=2.0).json().get("result", {})
+        kr = requests.get(k_url, timeout=2.0).json().get("result", {})
     except Exception: kr = {}
     
     def fetch_coin(c):
@@ -58,12 +58,12 @@ def get_market_data(coins, last_data, pool):
         cb_sp, cb_v, candles = 0.0, 0.0, []
         try:
             u = f"https://api.exchange.coinbase.com/products/{pr}/ticker"
-            r = HTTP.get(u, timeout=1.5).json()
+            r = requests.get(u, timeout=1.5).json()
             cb_sp = float(r.get("price", 0))
         except Exception: pass
         try:
             u2 = f"https://api.exchange.coinbase.com/products/{pr}/candles?granularity=60"
-            candles = HTTP.get(u2, timeout=2.0).json()[:30]
+            candles = requests.get(u2, timeout=2.0).json()[:30]
             if candles and isinstance(candles[0], list):
                 candles = sorted(candles, key=lambda x: x[0])
                 closes = [float(x[4]) for x in candles]
