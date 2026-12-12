@@ -141,10 +141,11 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
         f"Spot: {md.get('sp',0):.4f} | EMA9/21: {md.get('e9',0):.4f}/{md.get('e21',0):.4f} | RSI: {md.get('rsi',50):.1f} | OBI: {obi:.2f}\n"
         f"BTC: {btc.get('sp',0):.0f} (EMA9/21: {btc.get('e9',0):.0f}/{btc.get('e21',0):.0f})\n"
         f"Recent Exits: {' '.join(recent[-5:]) if recent else 'None'}\n"
-        f"Rules: You are a high-precision scalper. VETO unless ALL align: "
-        f"(1) YES requires EMA9 > EMA21 and RSI 51-75; NO requires EMA9 < EMA21 and RSI 25-49. "
-        f"(2) Coin trend must match BTC EMA9/21 direction. "
-        f"(3) VETO if time left < 150s, OBI is weak (<0.03), or this coin lost its last 2 exits."
+        f"Rules: High-precision Kalshi 15m scalper across 15c-90c. VETO unless ALL align: "
+        f"(1) YES needs EMA9 > EMA21 & RSI 51-75; NO needs EMA9 < EMA21 & RSI 25-49, matching BTC EMA9/21 trend. "
+        f"(2) Price-tier check: If ask < 40c (underdog), VETO unless strong momentum & OBI >= 0.08; "
+        f"if ask > 77c (high-prob lock), VETO unless time left <= 540s so reversal risk is low. "
+        f"(3) VETO if time left < 210s, OBI < 0.03, or this coin lost its last 2 exits."
     )
     ep = "https://" + "generativelanguage" + "." + "googleapis.com" + "/v1beta/models/gemini-3.5-flash-lite:generateContent"
     body = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.1, "maxOutputTokens": 60}}
@@ -263,7 +264,7 @@ def main():
                     sd = "yes" if obi >= 0.08 else ("no" if obi <= -0.08 else None)
                     if not sd: continue
                     bid, ask = (yb, ya) if sd == "yes" else (nb, na)
-                    if (ask - bid) > 2 or not (35 <= ask <= 82): continue
+                    if (ask - bid) > 2 or not (15 <= ask <= 90): continue
 
                     # Filters: Trend + BTC Lead-Lag + Agree
                     if not md.get("agree"): continue
@@ -284,7 +285,7 @@ def main():
 
                     # R/R Gate
                     rt_fee = fee(ask, 1) + fee(max(1, ask-10), 1)
-                    if (97 - ask - rt_fee) / (10 + rt_fee) < 1.05: continue
+                    if (97 - ask - rt_fee) / (10 + rt_fee) < 0.70: continue
 
                     # Dynamic Sizing
                     p_base = 0.15 + 0.20 * (min(1.0, abs(obi) + abs(z)/3.0))
