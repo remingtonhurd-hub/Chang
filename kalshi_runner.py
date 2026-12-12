@@ -50,7 +50,7 @@ def get_market_data(coins, last_data, pool):
     k_map = {"BTC": "XXBTZUSD", "ETH": "XETHZUSD", "SOL": "SOLUSD", "XRP": "XXRPZUSD", "DOGE": "XDGUSD"}
     k_url = "https://api.kraken.com/0/public/Ticker?pair=" + ",".join(k_map.values())
     try:
-        kr = requests.get(k_url, timeout=2.0).json().get("result", {})
+        kr = requests.get(k_url, timeout=1.2).json().get("result", {})
     except Exception: kr = {}
     
     def fetch_coin(c):
@@ -58,12 +58,12 @@ def get_market_data(coins, last_data, pool):
         cb_sp, cb_v, candles = 0.0, 0.0, []
         try:
             u = f"https://api.exchange.coinbase.com/products/{pr}/ticker"
-            r = requests.get(u, timeout=1.5).json()
+            r = requests.get(u, timeout=1.2).json()
             cb_sp = float(r.get("price", 0))
         except Exception: pass
         try:
             u2 = f"https://api.exchange.coinbase.com/products/{pr}/candles?granularity=60"
-            candles = requests.get(u2, timeout=2.0).json()[:30]
+            candles = requests.get(u2, timeout=1.2).json()[:30]
             if candles and isinstance(candles[0], list):
                 candles = sorted(candles, key=lambda x: x[0])
                 closes = [float(x[4]) for x in candles]
@@ -86,7 +86,7 @@ def get_market_data(coins, last_data, pool):
             lcb, lkr = last_data[c].get("cb", 0), last_data[c].get("kr", 0)
             if lcb > 0 and lkr > 0: agree = (cb_sp - lcb) * (kr_sp - lkr) >= 0
         def_prev = last_data.get(c, {}).get("sp", sp)
-        res[c] = {"sp": sp, "prev_sp": def_prev, "cb": cb_sp, "kr": kr_sp, "e9": e9, "e21": e21, "rsi": r14, "v_spike": v_spike, "agree": agree}
+        res[c] = {"sp": sp, "prev_sp": def_prev, "cb": cb_sp, "kr": kr_sp, "e9": e9, "e21": e21, "rsi": r14, "v_spike": v_spike, "agree": agree, "_c_ts": time.time()}
     return res
 
 def load_perf():
@@ -223,7 +223,7 @@ def main():
                     mkt_map = {m.get("ticker"): m for m in raw}
                     ls = now
 
-                cand_mkts = mkts[:12]
+                cand_mkts = mkts[:8] if len(pos) == 0 else [{"ticker": k} for k in pos]
                 obs = dict(zip([m["ticker"] for m in cand_mkts], pool.map(lambda m: api.get_orderbook(m["ticker"], 5), cand_mkts))) if cand_mkts else {}
 
                 for p in pos:
@@ -310,7 +310,7 @@ def main():
                     mv = " ".join(f"{c}:{mkt_data[c]['sp']:.4f}" if c in ("XRP", "DOGE") else f"{c}:{int(round(mkt_data[c]['sp']))}" for c in COINS)
                     print(f"[TIME] Cash:${bal/100:.2f} | W:{wl[0]}/L:{wl[1]} ({wl[2]:+.0f}c) | {mv} | Pos:{len(pos)}", flush=True)
                     lba = now
-                time.sleep(0.5)
+                time.sleep(0.25)
             except KeyboardInterrupt: break
             except Exception as e:
                 print(f"[ERR] {type(e).__name__}: {e}\n{auto_hint(e, traceback.format_exc())}", flush=True)
