@@ -8,7 +8,7 @@ from client import KalshiClient
 BASE = Path(__file__).resolve().parent
 CFG_PATH, LOG_PATH = BASE / "config.json", BASE / "trades.jsonl"
 COINS = ("BTC", "ETH", "SOL", "XRP", "DOGE")
-SERIES = tuple(f"KX{c}15M" for c in COINS)
+SERIES = tuple(f"KX{c}{t}" for c in COINS for t in ("15M","D","1H"))
 
 def fee(px, q=1):
     return math.ceil(0.07 * q * (px / 100.0) * (1.0 - px / 100.0) * 100.0)
@@ -218,7 +218,7 @@ def main():
                     if k not in act: state.pop(k, None)
 
                 if now - ls >= 25.0 or not mkts:
-                    raw = [m for s in (cfg.get("series_tickers") or SERIES) for m in api.get_open_markets(s) if any(x in m["ticker"].upper() for x in ("15M", "15")) and any(c in m["ticker"].upper() for c in COINS)]
+                    raw = [m for s in (cfg.get("series_tickers") or SERIES) for m in api.get_open_markets(s) if any(c in m["ticker"].upper() for c in COINS)]
                     mkts = sorted([m for m in raw if 300 <= rem(m) <= 905], key=rem)
                     mkt_map = {m.get("ticker"): m for m in raw}
                     ls = now
