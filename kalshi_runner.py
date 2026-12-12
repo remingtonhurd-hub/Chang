@@ -236,8 +236,6 @@ def main():
 
                 # Filters: Trend + BTC Lead-Lag + Agree
                 if cfg.get("test_trade") and 48 <= ask <= 68:
-                    cfg["test_trade"] = False
-                    CFG_PATH.write_text(json.dumps(cfg, indent=2))
                     q_sz = 1
                     print(f"[TEST_TRADE] Triggering 1x {c} {sd.upper()} @{ask}c", flush=True)
                 else:
