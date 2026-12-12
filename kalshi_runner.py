@@ -155,12 +155,14 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
         pass
     tape_all = build_tape_summary(log_path, coin, side, ask)
     strat = (st or {}).get("mode", "RUNNER")
+    regime = md.get("regime", "CHOPPY")
     prompt = (
         f"Strict Kalshi 15m crypto binary trade gatekeeper. Reply ONLY 'APPROVE: <reason>' or 'VETO: <reason>'.\n"
         f"Ticker: {ticker} | Coin: {coin} | Side: {side.upper()} @ {ask}c (FV: {fv:.1f}c) | Time Left: {int(rem_s)}s\n"
         f"Spot: {md.get('sp',0):.4f} | EMA9/21: {md.get('e9',0):.4f}/{md.get('e21',0):.4f} | RSI: {md.get('rsi',50):.1f} | OBI: {obi:.2f}\n"
         f"BTC: {btc.get('sp',0):.0f} (EMA9/21: {btc.get('e9',0):.0f}/{btc.get('e21',0):.0f})\n"
-        f"Strategy Mode: {strat} | Full Tape: {tape_all}\n"
+        f"Market Regime: {regime} | Strategy Mode: {strat} | Full Tape: {tape_all}\n"
+        f"Regime Playbook: TRENDING=ride momentum breakouts; CHOPPY=veto ask>56c chases, favor <=52c bounces; QUIET=veto 44c-56c coin-flips, favor >=78c strike locks.\n"
         f"Recent Exits: {' '.join(recent[-5:]) if recent else 'None'}\n"
         f"Rules: High-precision Kalshi 15m scalper across 15c-90c. APPROVE by default since math filters already passed. ONLY VETO if: (1) ask > 68c with time left < 240s, OR (2) YES while Vel < -0.04%, OR (3) NO while Vel > +0.04%. Ignore past losing streaks. "
         f"(1) YES needs EMA9 > EMA21 by >=0.08% & RSI 50-76; NO needs EMA9 < EMA21 by >=0.08% & RSI 24-50, matching BTC trend. "
@@ -332,6 +334,8 @@ def main():
                     hl=list(sp_hist[c])[-8:]; md["vel"]=((hl[-1]-hl[0])/hl[0]*100.0) if len(hl)>=2 and hl[0]>0 else 0.0
                     md["chart"]="->".join(str(round(x,4)) for x in list(sp_hist[c])[-8:])
                     md["sk_pct"]=((sp-sk)/sk*100.0) if sk>0 else 0.0
+                    ema_gap = abs(md.get("e9", 0) - md.get("e21", 0)) / md.get("e21", 1) * 100.0 if md.get("e21", 0) > 0 else 0.0
+                    md["regime"] = "QUIET" if vol_pct < 0.08 else ("TRENDING" if ema_gap >= 0.12 else "CHOPPY")
                     ok_ai, rsn_ai = ai_gatekeeper(t, c, sd, ask, fv, rem_s, md, btc, obi, LOG_PATH)
                     if not ok_ai:
                         print(f"[AI VETO] {t} ({sd.upper()}) @{ask}c | {rsn_ai}", flush=True)
