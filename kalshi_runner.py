@@ -201,7 +201,7 @@ def main():
                 if pend:
                     if any(p.get("ticker") == pend["t"] for p in pos):
                         t, sd, px, pq = pend["t"], pend["sd"], pend["px"], pend["q"]
-                        state[t] = {"c": pend["c"], "sd": sd, "sk": pend.get("sk", 0), "mode": pend.get("mode", "ACTIVE"), "et": px, "q": pq, "pk": px, "fl": px - 11, "gt": None}
+                        state[t] = {"c": pend["c"], "sd": sd, "sk": pend.get("sk", 0), "mode": pend.get("mode", "ACTIVE"), "et": px, "q": pq, "pk": px, "fl": px - 10, "gt": None}
                         fills.append((t, sd, px))
                         with open(LOG_PATH, "a") as f:
                             f.write(json.dumps({"ts": now, "event": "FILL", "ticker": t, "side": sd, "qty": pq, "entry": px, "mode": state[t]["mode"]}) + "\n")
@@ -242,7 +242,7 @@ def main():
                     sp_now = mkt_data.get(st["c"], {}).get("sp", 0)
                     safe_win = rem_s <= 75 and bid >= 88 and sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now >= st["sk"] * 1.0015) or (sd == "no" and sp_now <= st["sk"] * 0.9985))
                     
-                    rsn = ("TARGET_97C" if bid >= 97 else "RATCHET_WIN" if st["gt"] and bid <= st["fl"] else "STRIKE_LOSS" if (sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now < st["sk"]) or (sd == "no" and sp_now > st["sk"])) and bid <= st["et"] - 8) else "HARD_FLOOR" if bid <= st["et"] - 11 else "TIME_OUT" if (rem_s <= 60 and not safe_win) else None)
+                    rsn = ("TARGET_97C" if bid >= 97 else "RATCHET_WIN" if st["gt"] and bid <= st["fl"] else "STRIKE_LOSS" if (sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now < st["sk"]) or (sd == "no" and sp_now > st["sk"])) and bid <= st["et"] - 8) else "HARD_FLOOR" if bid <= st["et"] - 10 else "TIME_OUT" if (rem_s <= 45 and not safe_win) else None)
                     if rsn:
                         pnl = (bid - st["et"]) * q - (fee(st["et"], q) + fee(bid, q))
                         sell_px = bid if rsn in ("TARGET_97C", "RATCHET_WIN") else max(1, bid - 1)
