@@ -143,7 +143,7 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
         f"Recent Exits: {' '.join(recent[-5:]) if recent else 'None'}\n"
         f"Rules: VETO if choppy, repeated STRIKE_LOSS/HARD_FLOOR blowups, or time left < 180s with tight margin."
     )
-    ep = "https://" + "generativelanguage" + "." + "googleapis.com" + "/v1beta/models/gemini-2.5-flash:generateContent"
+    ep = "https://" + "generativelanguage" + "." + "googleapis.com" + "/v1beta/models/gemini-3.5-flash-lite:generateContent"
     body = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.1, "maxOutputTokens": 60}}
     try:
         resp = requests.post(ep, headers={"x-goog-api-key": key}, json=body, timeout=3.0).json()
