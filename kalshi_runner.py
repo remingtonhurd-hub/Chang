@@ -122,6 +122,32 @@ def load_state():
             except Exception: pass
     return cd, fills
 
+def build_tape_summary(log_path, coin, side, ask):
+    if not log_path.exists():
+        return "No trade history yet."
+    exits = []
+    for ln in log_path.open("r", errors="ignore"):
+        try:
+            d = json.loads(ln)
+            if d.get("event") == "EXIT":
+                exits.append(d)
+        except Exception:
+            pass
+    if not exits:
+        return "No completed exits yet."
+    c_ex = [e for e in exits if coin in e.get("ticker", "").upper()]
+    s_ex = [e for e in exits if e.get("side") == side]
+    tier = "30s" if ask < 40 else ("40s" if ask < 50 else ("50s" if ask < 60 else "60s+"))
+    t_ex = [e for e in exits if (int(e.get("entry", 0)) // 10) == (ask // 10)]
+    def stat(arr):
+        if not arr: return "0W-0L (+0c)"
+        w = sum(1 for x in arr if float(x.get("pnl", 0)) > 0)
+        l = len(arr) - w
+        net = sum(float(x.get("pnl", 0)) for x in arr)
+        return f"{w}W-{l}L ({net:+.0f}c)"
+    last5 = " | ".join(f"{e.get('ticker').split('-')[0]} {e.get('side','?').upper()} {e.get('entry')}->{e.get('exit')} {e.get('reason')} {float(e.get('pnl',0)):+.0f}c" for e in exits[-5:])
+    return f"All:{stat(exits)} | {coin}:{stat(c_ex)} | {side.upper()}:{stat(s_ex)} | {tier}:{stat(t_ex)} || Last5: {last5}"
+
 def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
@@ -135,12 +161,21 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
                     recent.append(f"{d.get('ticker')} {d.get('reason')} {d.get('pnl',0):+.0f}c")
     except Exception:
         pass
+    tape_stats = build_tape_summary(log_path, coin, side, ask)
+    chart = md.get("chart", "N/A")
+    sk_pct = md.get("sk_pct", 0.0)
+    vel = md.get("vel", 0.0)
+    btc_vel = btc.get("vel", 0.0)
+    edge = fv - ask
     prompt = (
         f"Strict Kalshi 15m crypto binary trade gatekeeper. Reply ONLY 'APPROVE: <reason>' or 'VETO: <reason>'.\n"
         f"Ticker: {ticker} | Coin: {coin} | Side: {side.upper()} @ {ask}c (FV: {fv:.1f}c) | Time Left: {int(rem_s)}s\n"
         f"Spot: {md.get('sp',0):.4f} | EMA9/21: {md.get('e9',0):.4f}/{md.get('e21',0):.4f} | RSI: {md.get('rsi',50):.1f} | OBI: {obi:.2f}\n"
         f"BTC: {btc.get('sp',0):.0f} (EMA9/21: {btc.get('e9',0):.0f}/{btc.get('e21',0):.0f})\n"
         f"Recent Exits: {' '.join(recent[-5:]) if recent else 'None'}\n"
+        f"Full Trade Tape Stats: {tape_stats}\n"
+        f"Rolling Heartbeat Chart (oldest->newest): {chart} | 15s Vel: {vel:+.3f}% | BTC Vel: {btc_vel:+.3f}%\n"
+        f"Strike Dist: {sk_pct:+.3f}% | Model FV Prob: {fv:.1f}% vs Ask: {ask}c (Edge: {edge:+.1f}c) | OBI: {obi:+.2f}\n"
         f"Rules: High-precision Kalshi 15m scalper across 15c-90c. VETO unless ALL align: "
         f"(1) YES needs EMA9 > EMA21 by >=0.08% & RSI 50-76; NO needs EMA9 < EMA21 by >=0.08% & RSI 24-50, matching BTC trend. "
         f"(2) Price-tier check: If ask < 40c (underdog), VETO unless strong momentum & OBI >= 0.08; "
@@ -293,6 +328,12 @@ def main():
                     q_sz = max(1, min(15, max_q, int((bal * p_base * perf_weights.get(c, 1.0)) // (ask + 6))))
                     if bal < (ask + 6) * q_sz + 30 or len(pos) >= 2: continue
                     
+                    hist_list = list(sp_hist[c])[-8:]
+                    md["chart"] = "->".join(f"{x:.4f}" if c in ("XRP", "DOGE") else f"{x:.1f}" for x in hist_list)
+                    md["sk_pct"] = ((sp - sk) / sk * 100.0) if sk > 0 else 0.0
+                    md["vel"] = ((hist_list[-1] - hist_list[-4]) / hist_list[-4] * 100.0) if len(hist_list) >= 4 and hist_list[-4] > 0 else 0.0
+                    btc_hist = list(sp_hist["BTC"])[-4:]
+                    btc["vel"] = ((btc_hist[-1] - btc_hist[0]) / btc_hist[0] * 100.0) if len(btc_hist) >= 2 and btc_hist[0] > 0 else 0.0
                     ok_ai, rsn_ai = ai_gatekeeper(t, c, sd, ask, fv, rem_s, md, btc, obi, LOG_PATH)
                     if not ok_ai:
                         print(f"[AI VETO] {t} ({sd.upper()}) @{ask}c | {rsn_ai}", flush=True)
