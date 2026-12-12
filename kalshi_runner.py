@@ -290,10 +290,7 @@ def main():
                 q_sz = max(1, min(15, max_q, int((bal * p_base * perf_weights.get(c, 1.0)) // (ask + 6))))
                 if bal < (ask + 6) * q_sz + 30 or len(pos) >= 2: continue
                 
-                if now - last_diag_ts >= 10:
-            print(f"[CANDIDATE] {t} {sd.upper()} @{ask}c | FV:{fv:.1f}c OBI:{obi:.2f} RSI:{md.get('rsi',0):.0f}", flush=True)
-            last_diag_ts = now
-        ok_ai, rsn_ai = ai_gatekeeper(t, c, sd, ask, fv, rem_s, md, btc, obi, LOG_PATH)
+                ok_ai, rsn_ai = ai_gatekeeper(t, c, sd, ask, fv, rem_s, md, btc, obi, LOG_PATH)
                 if not ok_ai:
                     print(f"[AI VETO] {t} ({sd.upper()}) @{ask}c | {rsn_ai}", flush=True)
                     cd[t] = now + 60
