@@ -42,10 +42,6 @@ def get_sp(c):
             return float(requests.get(u2, timeout=1.5).json()["data"]["amount"])
         except Exception:
             return 0.0
-    try:
-        return float(requests.get(f"https://coinbase.com{pr}/ticker", timeout=1.2).json()["price"])
-    except Exception:
-        return 0.0
 
 def load_state():
     cd, fills = {}, []
@@ -88,7 +84,7 @@ def main():
     ls = lba = lbal = 0.0
     bal = api.get_balance_cents()
     mt = os.path.getmtime(__file__)
-    print(f"[RUNNER CLEAR] Ready | Dual-Mode (QUIET Decay + ACTIVE Trend) | All-4 ({len(COINS)})", flush=True)
+    print(f"[RUNNER CLEAR] Ready | Dual-Mode (QUIET Decay + ACTIVE Trend) | All-5 ({len(COINS)})", flush=True)
 
     while True:
         try:
