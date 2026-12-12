@@ -47,7 +47,7 @@ def rsi(data, period=14):
 
 def get_market_data(coins, last_data, pool):
     res = {}
-    k_map = {"BTC": "XXBTZUSD", "ETH": "XETHZUSD", "SOL": "SOLUSD", "XRP": "XXRPZUSD", "DOGE": "DOGEUSD"}
+    k_map = {"BTC": "XXBTZUSD", "ETH": "XETHZUSD", "SOL": "SOLUSD", "XRP": "XXRPZUSD", "DOGE": "XDGUSD"}
     k_url = "https://api.kraken.com/0/public/Ticker?pair=" + ",".join(k_map.values())
     try:
         kr = requests.get(k_url, timeout=2.0).json().get("result", {})
@@ -176,7 +176,7 @@ def main():
                 mkt_map = {m.get("ticker"): m for m in raw}
                 ls = now
 
-            obs = dict(zip([m["ticker"] for m in mkts[:12]], pool.map(lambda tk: api.get_orderbook(tk, 5), [m["ticker"] for m in mkts[:12]]))) if mkts else {}
+            obs = dict(zip([m["ticker"] for m in mkts[:25]], pool.map(lambda tk: api.get_orderbook(tk, 5), [m["ticker"] for m in mkts[:25]]))) if mkts else {}
 
             for p in pos:
                 t = p["ticker"]
@@ -224,8 +224,8 @@ def main():
                     if sd == "yes" and (btc["e9"] < btc["e21"] or btc["sp"] < btc.get("prev_sp", btc["sp"])): continue
                     if sd == "no" and (btc["e9"] > btc["e21"] or btc["sp"] > btc.get("prev_sp", btc["sp"])): continue
                 
-                if sd == "yes" and not (md["e9"] > md["e21"] and 52 <= md["rsi"] <= 74 and md["v_spike"]): continue
-                if sd == "no" and not (md["e9"] < md["e21"] and 26 <= md["rsi"] <= 48 and md["v_spike"]): continue
+                if sd == "yes" and not (md["e9"] > md["e21"] and 52 <= md["rsi"] <= 74): continue
+                if sd == "no" and not (md["e9"] < md["e21"] and 26 <= md["rsi"] <= 48): continue
 
                 # Fair Value Mispricing
                 vol_pct = (max(sp_hist[c]) - min(sp_hist[c]))/sp * 100.0 if len(sp_hist[c]) >= 4 else 0.15
@@ -236,11 +236,12 @@ def main():
 
                 # R/R Gate
                 rt_fee = fee(ask, 1) + fee(max(1, ask-10), 1)
-                if (97 - ask - rt_fee) / (10 + rt_fee) < 2.2: continue
+                if (97 - ask - rt_fee) / (10 + rt_fee) < 1.35: continue
 
                 # Dynamic Sizing
                 p_base = 0.15 + 0.20 * (min(1.0, abs(obi) + abs(z)/3.0))
-                q_sz = max(1, min(15, int((bal * p_base * perf_weights.get(c, 1.0)) // (ask + 6))))
+                max_q = max(1, int((bal - 30) // (ask + 6)))
+                q_sz = max(1, min(15, max_q, int((bal * p_base * perf_weights.get(c, 1.0)) // (ask + 6))))
                 if bal < (ask + 6) * q_sz + 30 or len(pos) >= 2: continue
                 
                 r = api.place_order(t, sd, "buy", q_sz, ask)
