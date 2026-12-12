@@ -134,6 +134,17 @@ def main():
     state, pend, mkts, mkt_map = {}, None, [], {}
     sp_hist = {c: deque(maxlen=36) for c in COINS}
     cd, fills = load_state()
+    wl = [0, 0, 0.0]
+    if LOG_PATH.exists():
+        for ln in LOG_PATH.open("r", errors="ignore"):
+            try:
+                d = json.loads(ln)
+                if d.get("event") == "EXIT":
+                    v = float(d.get("pnl", 0))
+                    wl[0] += 1 if v > 0 else 0
+                    wl[1] += 1 if v <= 0 else 0
+                    wl[2] += v
+            except Exception: pass
     perf_weights = load_perf()
     last_mkt_data = {}
     ls = lba = lbal = lp = 0.0
@@ -189,9 +200,10 @@ def main():
                     st = state[t] = {"c": coin_a, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": "ACTIVE", "et": bid, "q": q, "pk": bid, "fl": bid - 14, "gt": None}
 
                 st["pk"] = max(st["pk"], bid); gn = st["pk"] - st["et"]
-                st["gt"] = st.get("gt") or (now if bid >= st["et"] + 5 else None)
-                if gn >= 8: st["fl"] = max(st["fl"], st["pk"] - (2 if rem_s <= 90 else 3))
-                elif st["gt"] and (now - st["gt"] >= 6): st["fl"] = max(st["fl"], st["et"] + 4)
+                need_c = fee(st["et"], 1) + fee(bid, 1) + 2
+                st["gt"] = st.get("gt") or (now if bid >= st["et"] + need_c + 2 else None)
+                if gn >= need_c + 4: st["fl"] = max(st["fl"], st["pk"] - 2)
+                elif st["gt"] and (now - st["gt"] >= 5): st["fl"] = max(st["fl"], st["et"] + need_c)
 
                 sp_now = mkt_data.get(st["c"], {}).get("sp", 0)
                 safe_win = rem_s <= 75 and bid >= 88 and sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now >= st["sk"] * 1.0015) or (sd == "no" and sp_now <= st["sk"] * 0.9985))
@@ -199,10 +211,12 @@ def main():
                 rsn = ("TARGET_97C" if bid >= 97 else "RATCHET_WIN" if st["gt"] and bid <= st["fl"] else "STRIKE_LOSS" if (sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now < st["sk"]) or (sd == "no" and sp_now > st["sk"])) and bid <= st["et"] - 10) else "HARD_FLOOR" if bid <= st["et"] - 28 else "TIME_OUT" if (rem_s <= 60 and not safe_win) else None)
                 if rsn:
                     pnl = (bid - st["et"]) * q - (fee(st["et"], q) + fee(bid, q))
-                    api.place_order(t, sd, "sell", q, max(1, bid - 1))
+                    sell_px = bid if rsn in ("TARGET_97C", "RATCHET_WIN") else max(1, bid - 1)
+                    api.place_order(t, sd, "sell", q, sell_px)
                     with open(LOG_PATH, "a") as f:
                         f.write(json.dumps({"ts": now, "event": "EXIT", "reason": rsn, "ticker": t, "side": sd, "qty": q, "entry": st["et"], "exit": bid, "pnl": pnl, "net_pnl": pnl, "mode": st.get("mode", "ACTIVE")}) + "\n")
                     print(f"[EXIT][{st.get('mode','ACTIVE')}] {rsn} {t} @{bid}c ({pnl:+.1f}c)", flush=True)
+                    wl[0] += 1 if pnl > 0 else 0; wl[1] += 1 if pnl <= 0 else 0; wl[2] += pnl
                     cd[t] = now + (45 if pnl > 0 else 900)
                     state.pop(t, None); lbal = 0.0
 
@@ -253,7 +267,7 @@ def main():
 
             if now - lba >= 10.0:
                 mv = " ".join(f"{c}:{mkt_data[c]['sp']:.4f}" if c in ("XRP", "DOGE") else f"{c}:{int(round(mkt_data[c]['sp']))}" for c in COINS)
-                print(f"[TIME] Cash:${bal/100:.2f} | {mv} | Pos:{len(pos)}", flush=True)
+                print(f"[TIME] Cash:${bal/100:.2f} | W:{wl[0]}/L:{wl[1]} ({wl[2]:+.0f}c) | {mv} | Pos:{len(pos)}", flush=True)
                 lba = now
             time.sleep(0.5)
         except KeyboardInterrupt: break
