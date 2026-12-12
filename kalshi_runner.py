@@ -141,7 +141,10 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
         f"Spot: {md.get('sp',0):.4f} | EMA9/21: {md.get('e9',0):.4f}/{md.get('e21',0):.4f} | RSI: {md.get('rsi',50):.1f} | OBI: {obi:.2f}\n"
         f"BTC: {btc.get('sp',0):.0f} (EMA9/21: {btc.get('e9',0):.0f}/{btc.get('e21',0):.0f})\n"
         f"Recent Exits: {' '.join(recent[-5:]) if recent else 'None'}\n"
-        f"Rules: VETO if choppy, repeated STRIKE_LOSS/HARD_FLOOR blowups, or time left < 180s with tight margin."
+        f"Rules: You are a high-precision scalper. VETO unless ALL align: "
+        f"(1) YES requires EMA9 > EMA21 and RSI 52-74; NO requires EMA9 < EMA21 and RSI 26-48. "
+        f"(2) Coin trend must match BTC EMA9/21 direction. "
+        f"(3) VETO if time left < 150s, OBI is weak (<0.08), or this coin lost its last 2 exits."
     )
     ep = "https://" + "generativelanguage" + "." + "googleapis.com" + "/v1beta/models/gemini-3.5-flash-lite:generateContent"
     body = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.1, "maxOutputTokens": 60}}
@@ -258,7 +261,7 @@ def main():
                 sd = "yes" if obi >= 0.08 else ("no" if obi <= -0.08 else None)
                 if not sd: continue
                 bid, ask = (yb, ya) if sd == "yes" else (nb, na)
-                if (ask - bid) > 2 or not (45 <= ask <= 74): continue
+                if (ask - bid) > 2 or not (35 <= ask <= 82): continue
 
                 # Filters: Trend + BTC Lead-Lag + Agree
                 if not md.get("agree"): continue
@@ -275,7 +278,7 @@ def main():
                 sp_hist[c].append(sp)
                 z = (sp - sk) / (sp * vol_pct / 100.0 + 1e-6) * (1 if sd == "yes" else -1)
                 fv = 100.0 * 0.5 * (1 + math.erf(z / math.sqrt(2 * (rem_s / 900.0 + 0.01))))
-                if fv - ask < 1.5: continue
+                if fv - ask < 0.5: continue
 
                 # R/R Gate
                 rt_fee = fee(ask, 1) + fee(max(1, ask-10), 1)
