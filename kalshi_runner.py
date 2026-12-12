@@ -145,7 +145,7 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
         f"(1) YES needs EMA9 > EMA21 by >=0.08% & RSI 50-76; NO needs EMA9 < EMA21 by >=0.08% & RSI 24-50, matching BTC trend. "
         f"(2) Price-tier check: If ask < 40c (underdog), VETO unless strong momentum & OBI >= 0.08; "
         f"if ask > 77c (high-prob lock), VETO unless time left <= 540s so reversal risk is low. "
-        f"(3) VETO if time left < 210s, OBI < 0.03, or (coin lost last 2 exits AND abs(vel) < 0.02 and abs(obi) < 0.10)."
+        f"(3) VETO if time left < 300s, OBI < 0.03, or (coin lost last 2 exits AND abs(vel) < 0.02 and abs(obi) < 0.10)."
     )
     ep = "https://" + "generativelanguage" + "." + "googleapis.com" + "/v1beta/models/gemini-3.5-flash-lite:generateContent"
     body = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.1, "maxOutputTokens": 60}}
@@ -219,7 +219,7 @@ def main():
 
                 if now - ls >= 25.0 or not mkts:
                     raw = [m for s in (cfg.get("series_tickers") or SERIES) for m in api.get_open_markets(s) if any(x in m["ticker"].upper() for x in ("15M", "15")) and any(c in m["ticker"].upper() for c in COINS)]
-                    mkts = sorted([m for m in raw if 90 <= rem(m) <= 905], key=rem)
+                    mkts = sorted([m for m in raw if 300 <= rem(m) <= 905], key=rem)
                     mkt_map = {m.get("ticker"): m for m in raw}
                     ls = now
 
@@ -309,7 +309,7 @@ def main():
                         print(f"[BUY] {t} ({sd.upper()}) {q_sz}x @{ask}c | FV:{fv:.1f} | RSI:{md['rsi']:.1f}", flush=True)
                         lbal = 0.0; break
 
-                if now - lba >= 10.0:
+                if now - lba >= 0.5:
                     mv = " ".join(f"{c}:{mkt_data[c]['sp']:.4f}" if c in ("XRP", "DOGE") else f"{c}:{int(round(mkt_data[c]['sp']))}" for c in COINS)
                     print(f"[TIME] Cash:${bal/100:.2f} | W:{wl[0]}/L:{wl[1]} ({wl[2]:+.0f}c) | {mv} | Pos:{len(pos)}", flush=True)
                     lba = now
