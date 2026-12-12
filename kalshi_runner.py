@@ -141,7 +141,7 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
         f"Spot: {md.get('sp',0):.4f} | EMA9/21: {md.get('e9',0):.4f}/{md.get('e21',0):.4f} | RSI: {md.get('rsi',50):.1f} | OBI: {obi:.2f}\n"
         f"BTC: {btc.get('sp',0):.0f} (EMA9/21: {btc.get('e9',0):.0f}/{btc.get('e21',0):.0f})\n"
         f"Recent Exits: {' '.join(recent[-5:]) if recent else 'None'}\n"
-        f"Rules: High-precision Kalshi 15m scalper across 15c-90c. VETO unless ALL align: "
+        f"Rules: High-precision Kalshi 15m scalper across 15c-90c. APPROVE by default since math filters already passed. ONLY VETO if: (1) ask > 68c with time left < 240s, OR (2) YES while Vel < -0.04%, OR (3) NO while Vel > +0.04%. Ignore past losing streaks. "
         f"(1) YES needs EMA9 > EMA21 by >=0.08% & RSI 50-76; NO needs EMA9 < EMA21 by >=0.08% & RSI 24-50, matching BTC trend. "
         f"(2) Price-tier check: If ask < 40c (underdog), VETO unless strong momentum & OBI >= 0.08; "
         f"if ask > 77c (high-prob lock), VETO unless time left <= 540s so reversal risk is low. "
@@ -293,6 +293,7 @@ def main():
                     q_sz = max(1, min(15, max_q, int((bal * p_base * perf_weights.get(c, 1.0)) // (ask + 6))))
                     if bal < (ask + 6) * q_sz + 30 or len(pos) >= 2: continue
                     
+                    hl=list(sp_hist[c])[-8:]; md["vel"]=((hl[-1]-hl[0])/hl[0]*100.0) if len(hl)>=2 and hl[0]>0 else 0.0
                     md["chart"]="->".join(str(round(x,4)) for x in list(sp_hist[c])[-8:])
                     md["sk_pct"]=((sp-sk)/sk*100.0) if sk>0 else 0.0
                     ok_ai, rsn_ai = ai_gatekeeper(t, c, sd, ask, fv, rem_s, md, btc, obi, LOG_PATH)
