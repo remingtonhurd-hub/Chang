@@ -212,7 +212,7 @@ def main():
                 yb, ya, nb, na, obi = qts(obs.get(t, {})); rem_s = rem(m); sp, sk = md.get("sp", 0), float(m.get("floor_strike") or 0)
                 if yb <= 0 and nb <= 0 or t in state or (t in cd and now < cd[t]) or sp <= 0 or sk <= 0: continue
                 
-                sd = "yes" if obi >= 0.15 else ("no" if obi <= -0.15 else None)
+                sd = "yes" if obi >= 0.08 else ("no" if obi <= -0.08 else None)
                 if not sd: continue
                 bid, ask = (yb, ya) if sd == "yes" else (nb, na)
                 if (ask - bid) > 2: continue
@@ -224,15 +224,15 @@ def main():
                     if sd == "yes" and (btc["e9"] < btc["e21"] or btc["sp"] < btc.get("prev_sp", btc["sp"])): continue
                     if sd == "no" and (btc["e9"] > btc["e21"] or btc["sp"] > btc.get("prev_sp", btc["sp"])): continue
                 
-                if sd == "yes" and not (md["e9"] > md["e21"] and 52 <= md["rsi"] <= 74): continue
-                if sd == "no" and not (md["e9"] < md["e21"] and 26 <= md["rsi"] <= 48): continue
+                if sd == "yes" and not (md["e9"] > md["e21"] and 50 <= md["rsi"] <= 78): continue
+                if sd == "no" and not (md["e9"] < md["e21"] and 22 <= md["rsi"] <= 50): continue
 
                 # Fair Value Mispricing
                 vol_pct = (max(sp_hist[c]) - min(sp_hist[c]))/sp * 100.0 if len(sp_hist[c]) >= 4 else 0.15
                 sp_hist[c].append(sp)
                 z = (sp - sk) / (sp * vol_pct / 100.0 + 1e-6) * (1 if sd == "yes" else -1)
                 fv = 100.0 * 0.5 * (1 + math.erf(z / math.sqrt(2 * (rem_s / 900.0 + 0.01))))
-                if fv - ask < 4: continue
+                if fv - ask < 1.5: continue
 
                 # R/R Gate
                 rt_fee = fee(ask, 1) + fee(max(1, ask-10), 1)
