@@ -143,10 +143,10 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
         f"Recent Exits: {' '.join(recent[-5:]) if recent else 'None'}\n"
         f"Rules: VETO if choppy, repeated STRIKE_LOSS/HARD_FLOOR blowups, or time left < 180s with tight margin."
     )
-    url = "https://googleapis.com"
+    ep = "https://" + "generativelanguage" + "." + "googleapis.com" + "/v1beta/models/gemini-2.5-flash:generateContent"
     body = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.1, "maxOutputTokens": 60}}
     try:
-        resp = requests.post(url, headers={"x-goog-api-key": key}, json=body, timeout=3.0).json()
+        resp = requests.post(ep, headers={"x-goog-api-key": key}, json=body, timeout=3.0).json()
         txt = resp["candidates"][0]["content"]["parts"][0]["text"].strip()
         return txt.upper().startswith("APPROVE"), txt[:90]
     except Exception as e:
@@ -288,12 +288,12 @@ def main():
                 if bal < (ask + 6) * q_sz + 30 or len(pos) >= 2: continue
                 
                 ok_ai, rsn_ai = ai_gatekeeper(t, c, sd, ask, fv, rem_s, md, btc, obi, LOG_PATH)
-        if not ok_ai:
-            print(f"[AI VETO] {t} ({sd.upper()}) @{ask}c | {rsn_ai}", flush=True)
-            cd[t] = now + 60
-            continue
-        print(f"[AI APPROVE] {t} | {rsn_ai}", flush=True)
-        r = api.place_order(t, sd, "buy", q_sz, ask)
+                if not ok_ai:
+                    print(f"[AI VETO] {t} ({sd.upper()}) @{ask}c | {rsn_ai}", flush=True)
+                    cd[t] = now + 60
+                    continue
+                print(f"[AI APPROVE] {t} | {rsn_ai}", flush=True)
+                r = api.place_order(t, sd, "buy", q_sz, ask)
                 oid = r.get("order", {}).get("order_id") or r.get("order_id") or r.get("id")
                 if oid:
                     pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": "ACTIVE", "px": ask, "q": q_sz, "ts": now}
