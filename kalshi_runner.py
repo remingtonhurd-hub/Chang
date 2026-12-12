@@ -50,7 +50,7 @@ def get_market_data(coins, last_data, pool):
     k_map = {"BTC": "XXBTZUSD", "ETH": "XETHZUSD", "SOL": "SOLUSD", "XRP": "XXRPZUSD", "DOGE": "XDGUSD"}
     k_url = "https://api.kraken.com/0/public/Ticker?pair=" + ",".join(k_map.values())
     try:
-        kr = requests.get(k_url, timeout=2.0).json().get("result", {})
+        kr = HTTP.get(k_url, timeout=2.0).json().get("result", {})
     except Exception: kr = {}
     
     def fetch_coin(c):
@@ -58,12 +58,12 @@ def get_market_data(coins, last_data, pool):
         cb_sp, cb_v, candles = 0.0, 0.0, []
         try:
             u = f"https://api.exchange.coinbase.com/products/{pr}/ticker"
-            r = requests.get(u, timeout=1.5).json()
+            r = HTTP.get(u, timeout=1.5).json()
             cb_sp = float(r.get("price", 0))
         except Exception: pass
         try:
             u2 = f"https://api.exchange.coinbase.com/products/{pr}/candles?granularity=60"
-            candles = requests.get(u2, timeout=2.0).json()[:30]
+            candles = HTTP.get(u2, timeout=2.0).json()[:30]
             if candles and isinstance(candles[0], list):
                 candles = sorted(candles, key=lambda x: x[0])
                 closes = [float(x[4]) for x in candles]
@@ -290,7 +290,10 @@ def main():
                 q_sz = max(1, min(15, max_q, int((bal * p_base * perf_weights.get(c, 1.0)) // (ask + 6))))
                 if bal < (ask + 6) * q_sz + 30 or len(pos) >= 2: continue
                 
-                ok_ai, rsn_ai = ai_gatekeeper(t, c, sd, ask, fv, rem_s, md, btc, obi, LOG_PATH)
+                if now - last_diag_ts >= 10:
+            print(f"[CANDIDATE] {t} {sd.upper()} @{ask}c | FV:{fv:.1f}c OBI:{obi:.2f} RSI:{md.get('rsi',0):.0f}", flush=True)
+            last_diag_ts = now
+        ok_ai, rsn_ai = ai_gatekeeper(t, c, sd, ask, fv, rem_s, md, btc, obi, LOG_PATH)
                 if not ok_ai:
                     print(f"[AI VETO] {t} ({sd.upper()}) @{ask}c | {rsn_ai}", flush=True)
                     cd[t] = now + 60
