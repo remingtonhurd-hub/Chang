@@ -45,6 +45,7 @@ def rsi(data, period=14):
         al = (al * (period - 1) + losses[i]) / period
     return 100.0 - (100.0 / (1 + ag/al)) if al > 0 else 100.0
 
+_CC = {}
 def get_market_data(coins, last_data, pool):
     res = {}
     k_map = {"BTC": "XXBTZUSD", "ETH": "XETHZUSD", "SOL": "SOLUSD", "XRP": "XXRPZUSD", "DOGE": "XDGUSD"}
@@ -71,6 +72,7 @@ def get_market_data(coins, last_data, pool):
                 e9, e21 = ema(closes, 9), ema(closes, 21)
                 r14 = rsi(closes, 14)
                 v_spike = vols[-1] > (sum(vols[-6:-1])/5 * 1.5) if len(vols) >= 6 else False
+                _CC[c] = (now_c, e9, e21, r14, v_spike)
                 return c, cb_sp, e9, e21, r14, v_spike
         except Exception: pass
         return c, cb_sp, 0.0, 0.0, 50.0, False
