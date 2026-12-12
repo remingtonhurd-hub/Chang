@@ -95,7 +95,7 @@ def load_perf():
         exits = []
         for ln in LOG_PATH.open("r", errors="ignore"):
             d = json.loads(ln)
-            if d.get("event") == "EXIT": exits.append(d)
+            if d.get("event") == "EXIT" and float(d.get("ts", 0)) >= float(cfg.get("wl_reset_ts", 0)): exits.append(d)
         for c in COINS:
             c_exits = [e for e in exits if c in e["ticker"].upper()][-10:]
             if len(c_exits) >= 6:
