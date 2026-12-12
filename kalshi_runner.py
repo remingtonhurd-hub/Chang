@@ -232,7 +232,7 @@ def main():
                 if not sd: continue
                 bid, ask = (yb, ya) if sd == "yes" else (nb, na)
                 if (ask - bid) > 2: blk["SPRD"] = blk.get("SPRD", 0) + 1; continue
-                if not (52 <= ask <= 82): blk["BAND"] = blk.get("BAND", 0) + 1; continue
+                if not (48 <= ask <= 91): blk["BAND"] = blk.get("BAND", 0) + 1; continue
 
                 # Filters: Trend + BTC Lead-Lag + Agree
                 if not md.get("agree"): blk["AGREE"] = blk.get("AGREE", 0) + 1; continue
