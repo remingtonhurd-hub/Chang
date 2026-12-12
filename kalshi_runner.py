@@ -15,8 +15,7 @@ def fee(px, q=1):
 
 def rem(m):
     exp = m.get("close_time") or m.get("expiration_time")
-    if not exp:
-        return 999.0
+    if not exp: return 999.0
     return max(0.0, (datetime.fromisoformat(exp.replace("Z", "+00:00")) - datetime.now(timezone.utc)).total_seconds())
 
 def qts(ob):
@@ -29,19 +28,84 @@ def qts(ob):
     obi = (yv - nv) / (yv + nv) if (yv + nv) >= 15 else 0.0
     return yb, ya, nb, na, obi
 
-def get_sp(c):
-    pr = {"BTC": "BTC-USD", "ETH": "ETH-USD", "SOL": "SOL-USD", "XRP": "XRP-USD", "DOGE": "DOGE-USD"}.get(c)
-    if not pr:
-        return 0.0
+def ema(data, period):
+    if not data: return 0.0
+    alpha = 2 / (period + 1)
+    res = data[0]
+    for x in data[1:]: res = alpha * x + (1 - alpha) * res
+    return res
+
+def rsi(data, period=14):
+    if len(data) < period + 1: return 50.0
+    deltas = [data[i+1] - data[i] for i in range(len(data)-1)]
+    gains = [d if d > 0 else 0 for d in deltas]; losses = [-d if d < 0 else 0 for d in deltas]
+    ag, al = sum(gains[:period])/period, sum(losses[:period])/period
+    for i in range(period, len(deltas)):
+        ag = (ag * (period - 1) + gains[i]) / period
+        al = (al * (period - 1) + losses[i]) / period
+    return 100.0 - (100.0 / (1 + ag/al)) if al > 0 else 100.0
+
+def get_market_data(coins, last_data, pool):
+    res = {}
+    k_map = {"BTC": "XXBTZUSD", "ETH": "XETHZUSD", "SOL": "SOLUSD", "XRP": "XXRPZUSD", "DOGE": "DOGEUSD"}
+    k_url = "https://api.kraken.com/0/public/Ticker?pair=" + ",".join(k_map.values())
     try:
-        u = "https://coinbase.com" + "/products/" + pr + "/ticker"
-        return float(requests.get(u, timeout=1.5).json()["price"])
-    except Exception:
+        kr = requests.get(k_url, timeout=2.0).json().get("result", {})
+    except Exception: kr = {}
+    
+    def fetch_coin(c):
+        pr = {"BTC": "BTC-USD", "ETH": "ETH-USD", "SOL": "SOL-USD", "XRP": "XRP-USD", "DOGE": "DOGE-USD"}.get(c)
+        cb_sp, cb_v, candles = 0.0, 0.0, []
         try:
-            u2 = "https://coinbase.com" + "/v2/prices/" + pr + "/spot"
-            return float(requests.get(u2, timeout=1.5).json()["data"]["amount"])
-        except Exception:
-            return 0.0
+            u = f"https://api.exchange.coinbase.com/products/{pr}/ticker"
+            r = requests.get(u, timeout=1.5).json()
+            cb_sp = float(r.get("price", 0))
+        except Exception: pass
+        try:
+            u2 = f"https://api.exchange.coinbase.com/products/{pr}/candles?granularity=60"
+            candles = requests.get(u2, timeout=2.0).json()[:30]
+            if candles and isinstance(candles[0], list):
+                candles = sorted(candles, key=lambda x: x[0])
+                closes = [float(x[4]) for x in candles]
+                vols = [float(x[5]) for x in candles]
+                e9, e21 = ema(closes, 9), ema(closes, 21)
+                r14 = rsi(closes, 14)
+                v_spike = vols[-1] > (sum(vols[-6:-1])/5 * 1.5) if len(vols) >= 6 else False
+                return c, cb_sp, e9, e21, r14, v_spike
+        except Exception: pass
+        return c, cb_sp, 0.0, 0.0, 50.0, False
+
+    results = list(pool.map(fetch_coin, coins))
+    for c, cb_sp, e9, e21, r14, v_spike in results:
+        k_key = k_map.get(c)
+        kr_sp = float(kr.get(k_key, {}).get("c", [0])[0]) if k_key in kr else 0.0
+        prices = [p for p in (cb_sp, kr_sp) if p > 0]
+        sp = sum(prices)/len(prices) if prices else 0.0
+        agree = True
+        if c in last_data and cb_sp > 0 and kr_sp > 0:
+            lcb, lkr = last_data[c].get("cb", 0), last_data[c].get("kr", 0)
+            if lcb > 0 and lkr > 0: agree = (cb_sp - lcb) * (kr_sp - lkr) >= 0
+        res[c] = {"sp": sp, "cb": cb_sp, "kr": kr_sp, "e9": e9, "e21": e21, "rsi": r14, "v_spike": v_spike, "agree": agree}
+    return res
+
+def load_perf():
+    weights = {c: 1.0 for c in COINS}
+    if not LOG_PATH.exists(): return weights
+    try:
+        exits = []
+        for ln in LOG_PATH.open("r", errors="ignore"):
+            d = json.loads(ln)
+            if d.get("event") == "EXIT": exits.append(d)
+        for c in COINS:
+            c_exits = [e for e in exits if c in e["ticker"].upper()][-10:]
+            if len(c_exits) >= 6:
+                wins = sum(1 for e in c_exits if float(e.get("pnl", 0)) > 0)
+                pnl = sum(float(e.get("pnl", 0)) for e in c_exits)
+                wr = wins / len(c_exits)
+                if wr >= 0.65 and pnl > 0: weights[c] = 1.25
+                elif wr < 0.45: weights[c] = 0.5
+    except Exception: pass
+    return weights
 
 def load_state():
     cd, fills = {}, []
@@ -54,25 +118,14 @@ def load_state():
                         cd[d["ticker"]] = float(d.get("ts", 0)) + 900
                 elif d.get("event") == "FILL":
                     fills.append((d["ticker"], d.get("side"), int(d.get("entry", 0))))
-            except Exception:
-                pass
+            except Exception: pass
     return cd, fills
-
-def avg_entry(t, sd, q, fills):
-    pxs = [e for tk, s, e in reversed(fills) if tk == t and s == sd and e > 0][:q]
-    return int(round(sum(pxs) / len(pxs))) if pxs else 0
 
 def auto_hint(err, tb=""):
     m = re.search(r'kalshi_runner\.py", line (\d+)', tb or "")
     ln = int(m.group(1)) if m else 0
-    rng = f"{max(1, ln-5)},{ln+5}p" if ln else "1,45p"
-    if "insufficient_balance" in str(err):
-        return "FIX: Cash below order+fee. Run `diag` in Session 2."
-    if isinstance(err, (SyntaxError, IndentationError)):
-        return f"FIX: Line {ln} syntax -> cp ~/kalshi_fresh/kalshi_runner.py.bak_regime ~/kalshi_fresh/kalshi_runner.py"
-    if "429" in str(err):
-        return "FIX: Rate limit hit; auto-pausing 2s."
-    return f"FIX: {type(err).__name__} -> sed -n '{rng}' ~/kalshi_fresh/kalshi_runner.py"
+    if "429" in str(err): return "FIX: Rate limit hit; auto-pausing 2s."
+    return f"FIX: {type(err).__name__} -> Line {ln}"
 
 def main():
     cfg = json.loads(CFG_PATH.read_text()) if CFG_PATH.exists() else {}
@@ -81,20 +134,24 @@ def main():
     state, pend, mkts, mkt_map = {}, None, [], {}
     sp_hist = {c: deque(maxlen=36) for c in COINS}
     cd, fills = load_state()
-    ls = lba = lbal = 0.0
+    perf_weights = load_perf()
+    last_mkt_data = {}
+    ls = lba = lbal = lp = 0.0
     bal = api.get_balance_cents()
     mt = os.path.getmtime(__file__)
-    print(f"[RUNNER CLEAR] Ready | Dual-Mode (QUIET Decay + ACTIVE Trend) | All-5 ({len(COINS)})", flush=True)
+    print(f"[RUNNER CLEAR] Ready | Dual-Exch + Indicators + Perf-Weighting | All-5", flush=True)
 
     while True:
         try:
-            if os.path.getmtime(__file__) != mt:
-                os.execv(sys.executable, [sys.executable] + sys.argv)
+            if os.path.getmtime(__file__) != mt: os.execv(sys.executable, [sys.executable] + sys.argv)
             now = time.time()
-            if now - lbal >= 2.5:
-                bal, lbal = api.get_balance_cents(), now
+            if now - lbal >= 2.5: bal, lbal = api.get_balance_cents(), now
+            if now - lp >= 600: perf_weights, lp = load_perf(), now
+            
+            mkt_data = get_market_data(COINS, last_mkt_data, pool)
+            last_mkt_data = mkt_data
+            
             pos = [p for p in api.get_positions() if abs(float(p.get("position_fp") or p.get("position") or 0)) >= 1.0]
-
             if pend:
                 if any(p.get("ticker") == pend["t"] for p in pos):
                     t, sd, px, pq = pend["t"], pend["sd"], pend["px"], pend["q"]
@@ -102,20 +159,16 @@ def main():
                     fills.append((t, sd, px))
                     with open(LOG_PATH, "a") as f:
                         f.write(json.dumps({"ts": now, "event": "FILL", "ticker": t, "side": sd, "qty": pq, "entry": px, "mode": state[t]["mode"]}) + "\n")
-                    print(f"[FILL][{state[t]['mode']}] {t} ({sd.upper()}) {pq}x @{px}c | Stop:{state[t]['fl']}c", flush=True)
+                    print(f"[FILL][{state[t]['mode']}] {t} ({sd.upper()}) {pq}x @{px}c", flush=True)
                     pend, lbal = None, 0.0
                 elif now - pend["ts"] > 4:
-                    try:
-                        api.cancel_order(pend["id"])
-                    except Exception:
-                        pass
-                    print(f"[CANCEL] {pend['t']}", flush=True)
+                    try: api.cancel_order(pend["id"])
+                    except Exception: pass
                     pend, lbal = None, 0.0
 
             act = {p["ticker"] for p in pos}
             for k in list(state):
-                if k not in act:
-                    state.pop(k, None)
+                if k not in act: state.pop(k, None)
 
             if now - ls >= 25.0 or not mkts:
                 raw = [m for s in (cfg.get("series_tickers") or SERIES) for m in api.get_open_markets(s) if any(x in m["ticker"].upper() for x in ("15M", "15")) and any(c in m["ticker"].upper() for c in COINS)]
@@ -127,118 +180,84 @@ def main():
 
             for p in pos:
                 t = p["ticker"]
-                raw_q = float(p.get("position_fp") or p.get("position") or 0)
-                q, sd = int(round(abs(raw_q))), ("yes" if raw_q > 0 else "no")
-                rem_s = rem(mkt_map.get(t, {}))
-                yb, ya, nb, na, _ = qts(obs.get(t, {}))
-                bid = yb if sd == "yes" else nb
-                if bid <= 0:
-                    continue
-                st = state.get(t)
+                raw_q = float(p.get("position_fp") or p.get("position") or 0); q = int(round(abs(raw_q)))
+                sd = ("yes" if raw_q > 0 else "no"); rem_s = rem(mkt_map.get(t, {})); st = state.get(t)
+                yb, ya, nb, na, _ = qts(obs.get(t, {})); bid = yb if sd == "yes" else nb
+                if bid <= 0: continue
                 if not st:
-                    et = avg_entry(t, sd, q, fills) or bid
                     coin_a = next((x for x in COINS if x in t.upper()), t.split("-")[0])
-                    sk_a = float(mkt_map.get(t, {}).get("floor_strike") or 0)
-                    st = state[t] = {"c": coin_a, "sd": sd, "sk": sk_a, "mode": "ACTIVE", "et": et, "q": q, "pk": max(et, bid), "fl": et - 14, "gt": None}
-                    print(f"[ADOPT] {t} ({sd.upper()}) {q}x @{et}c | Stop:{st['fl']}c", flush=True)
+                    st = state[t] = {"c": coin_a, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": "ACTIVE", "et": bid, "q": q, "pk": bid, "fl": bid - 14, "gt": None}
 
-                st["pk"] = max(st["pk"], bid)
-                gn = st["pk"] - st["et"]
-                arm_delta = 2 if st.get("mode") == "QUIET" else 3
-                st["gt"] = st.get("gt") or (now if bid >= st["et"] + arm_delta else None)
-                if gn >= 6:
-                    st["fl"] = max(st["fl"], st["pk"] - 3)
-                elif st["gt"] and (now - st["gt"] >= 3):
-                    st["fl"] = max(st["fl"], st["et"] + 1)
+                st["pk"] = max(st["pk"], bid); gn = st["pk"] - st["et"]
+                st["gt"] = st.get("gt") or (now if bid >= st["et"] + (2 if st.get("mode") == "QUIET" else 3) else None)
+                if gn >= 6: st["fl"] = max(st["fl"], st["pk"] - (1 if rem_s <= 90 else 3))
+                elif st["gt"] and (now - st["gt"] >= 3): st["fl"] = max(st["fl"], st["et"] + 1)
 
-                sp_now = get_sp(st.get("c", ""))
-                sk_now = float(st.get("sk", 0) or 0) or float(mkt_map.get(t, {}).get("floor_strike") or 0)
-                lost_strike = sp_now > 0 and sk_now > 0 and ((sd == "yes" and sp_now < sk_now) or (sd == "no" and sp_now > sk_now))
-
-                rsn = (
-                    "TARGET_97C" if bid >= 97 else
-                    "RATCHET_WIN" if st["gt"] and bid <= st["fl"] else
-                    "STRIKE_LOSS" if (lost_strike and bid <= st["et"] - 10) else
-                    "HARD_FLOOR" if bid <= st["et"] - 28 else
-                    "TIME_OUT" if rem_s <= 60 else None
-                )
+                sp_now = mkt_data.get(st["c"], {}).get("sp", 0)
+                safe_win = rem_s <= 75 and bid >= 88 and sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now >= st["sk"] * 1.0015) or (sd == "no" and sp_now <= st["sk"] * 0.9985))
+                
+                rsn = ("TARGET_97C" if bid >= 97 else "RATCHET_WIN" if st["gt"] and bid <= st["fl"] else "STRIKE_LOSS" if (sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now < st["sk"]) or (sd == "no" and sp_now > st["sk"])) and bid <= st["et"] - 10) else "HARD_FLOOR" if bid <= st["et"] - 28 else "TIME_OUT" if (rem_s <= 60 and not safe_win) else None)
                 if rsn:
                     pnl = (bid - st["et"]) * q - (fee(st["et"], q) + fee(bid, q))
                     api.place_order(t, sd, "sell", q, max(1, bid - 1))
                     with open(LOG_PATH, "a") as f:
                         f.write(json.dumps({"ts": now, "event": "EXIT", "reason": rsn, "ticker": t, "side": sd, "qty": q, "entry": st["et"], "exit": bid, "pnl": pnl, "net_pnl": pnl, "mode": st.get("mode", "ACTIVE")}) + "\n")
                     print(f"[EXIT][{st.get('mode','ACTIVE')}] {rsn} {t} @{bid}c ({pnl:+.1f}c)", flush=True)
-                    if rsn in ("STRIKE_LOSS", "HARD_FLOOR", "TIME_OUT") or pnl < 0:
-                        cd[t] = now + 900
-                    else:
-                        cd[t] = now + 45
-                    state.pop(t, None)
-                    lbal = 0.0
+                    cd[t] = now + (45 if pnl > 0 else 900)
+                    state.pop(t, None); lbal = 0.0
 
             for m in mkts:
-                if pend:
-                    break
-                t = m["ticker"]
-                c = next((x for x in COINS if x in t.upper()), "BTC")
-                yb, ya, nb, na, obi = qts(obs.get(t, {}))
-                if yb <= 0 and nb <= 0:
-                    continue
-                rem_s = rem(m)
-                if t in state or (t in cd and now < cd[t]):
-                    continue
-                sp, sk = get_sp(c), float(m.get("floor_strike") or 0)
-                if sp <= 0 or sk <= 0:
-                    continue
-                hist = sp_hist[c]
-                prev_sp = hist[-1] if hist else sp
-                hist.append(sp)
-                vol_pct = ((max(hist) - min(hist)) / sp * 100.0) if len(hist) >= 4 else 0.15
-                mode = "QUIET" if vol_pct < 0.12 else "ACTIVE"
-
+                if pend: break
+                t = m["ticker"]; c = next((x for x in COINS if x in t.upper()), "BTC"); md = mkt_data.get(c, {})
+                yb, ya, nb, na, obi = qts(obs.get(t, {})); rem_s = rem(m); sp, sk = md.get("sp", 0), float(m.get("floor_strike") or 0)
+                if yb <= 0 and nb <= 0 or t in state or (t in cd and now < cd[t]) or sp <= 0 or sk <= 0: continue
+                
                 sd = "yes" if obi >= 0.15 else ("no" if obi <= -0.15 else None)
-                if not sd:
-                    continue
+                if not sd: continue
                 bid, ask = (yb, ya) if sd == "yes" else (nb, na)
-                if (ask - bid) > 2:
-                    continue
+                if (ask - bid) > 2: continue
 
-                cush = 0.00035 if c in ("BTC", "ETH") else 0.0006
-                if mode == "QUIET":
-                    if not (60 <= bid <= 70) or not (180 <= rem_s <= 720):
-                        continue
-                    if (sd == "yes" and sp < sk * (1.0 + cush)) or (sd == "no" and sp > sk * (1.0 - cush)):
-                        continue
-                else:
-                    cush_act = 0.0005 if c in ("BTC", "ETH") else 0.0010
-                    if not (64 <= bid <= 76) or not (210 <= rem_s <= 850):
-                        continue
-                    if (sd == "yes" and (sp <= sk * (1.0 + cush_act) or sp <= prev_sp)) or (sd == "no" and (sp >= sk * (1.0 - cush_act) or sp >= prev_sp)):
-                        continue
+                # Filters: Trend + BTC Lead-Lag + Agree
+                if not md.get("agree"): continue
+                btc = mkt_data.get("BTC", {})
+                if c != "BTC":
+                    if sd == "yes" and (btc["e9"] < btc["e21"] or btc["sp"] < btc.get("prev_sp", btc["sp"])): continue
+                    if sd == "no" and (btc["e9"] > btc["e21"] or btc["sp"] > btc.get("prev_sp", btc["sp"])): continue
+                
+                if sd == "yes" and not (md["e9"] > md["e21"] and 52 <= md["rsi"] <= 74 and md["v_spike"]): continue
+                if sd == "no" and not (md["e9"] < md["e21"] and 26 <= md["rsi"] <= 48 and md["v_spike"]): continue
 
-                px = bid + 1 if (ask - bid) >= 2 else ask
-                cash_now = api.get_balance_cents()
-                q_sz = max(1, min(15, int((cash_now * 0.28) // (px + 6))))
-                if cash_now < (px + 6) * q_sz + 15 or len(pos) >= 2:
-                    continue
-                r = api.place_order(t, sd, "buy", q_sz, px)
+                # Fair Value Mispricing
+                vol_pct = (max(sp_hist[c]) - min(sp_hist[c]))/sp * 100.0 if len(sp_hist[c]) >= 4 else 0.15
+                sp_hist[c].append(sp)
+                z = (sp - sk) / (sp * vol_pct / 100.0 + 1e-6) * (1 if sd == "yes" else -1)
+                fv = 100.0 * 0.5 * (1 + math.erf(z / math.sqrt(2 * (rem_s / 900.0 + 0.01))))
+                if fv - ask < 4: continue
+
+                # R/R Gate
+                rt_fee = fee(ask, 1) + fee(max(1, ask-10), 1)
+                if (97 - ask - rt_fee) / (10 + rt_fee) < 2.2: continue
+
+                # Dynamic Sizing
+                p_base = 0.15 + 0.20 * (min(1.0, abs(obi) + abs(z)/3.0))
+                q_sz = max(1, min(15, int((bal * p_base * perf_weights.get(c, 1.0)) // (ask + 6))))
+                if bal < (ask + 6) * q_sz + 30 or len(pos) >= 2: continue
+                
+                r = api.place_order(t, sd, "buy", q_sz, ask)
                 oid = r.get("order", {}).get("order_id") or r.get("order_id") or r.get("id")
                 if oid:
-                    pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": mode, "px": px, "q": q_sz, "ts": now}
-                    print(f"[BUY][{mode}] {t} ({sd.upper()}) {q_sz}x @{px}c | Vol:{vol_pct:.2f}% | Strike:{sk}", flush=True)
-                    lbal = 0.0
-                    break
+                    pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": "ACTIVE", "px": ask, "q": q_sz, "ts": now}
+                    print(f"[BUY] {t} ({sd.upper()}) {q_sz}x @{ask}c | FV:{fv:.1f} | RSI:{md['rsi']:.1f}", flush=True)
+                    lbal = 0.0; break
 
-            if now - lba >= 8.0:
-                mv = " ".join(f"{c}:{get_sp(c):.4f}" if c in ("XRP", "DOGE") else f"{c}:{int(round(get_sp(c)))}" for c in COINS)
+            if now - lba >= 10.0:
+                mv = " ".join(f"{c}:{mkt_data[c]['sp']:.4f}" if c in ("XRP", "DOGE") else f"{c}:{int(round(mkt_data[c]['sp']))}" for c in COINS)
                 print(f"[TIME] Cash:${bal/100:.2f} | {mv} | Pos:{len(pos)}", flush=True)
                 lba = now
             time.sleep(0.5)
-        except KeyboardInterrupt:
-            break
+        except KeyboardInterrupt: break
         except Exception as e:
-            tb = traceback.format_exc()
-            print(f"[ERR] {type(e).__name__}: {e}\n{auto_hint(e, tb)}", flush=True)
-            time.sleep(8.0 if "insufficient_balance" in str(e) else 1.5)
+            print(f"[ERR] {type(e).__name__}: {e}\n{auto_hint(e, traceback.format_exc())}", flush=True)
+            time.sleep(1.5)
 
-if __name__ == "__main__":
-    main()
+if __name__ == "__main__": main()
