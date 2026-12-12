@@ -45,7 +45,6 @@ def rsi(data, period=14):
         al = (al * (period - 1) + losses[i]) / period
     return 100.0 - (100.0 / (1 + ag/al)) if al > 0 else 100.0
 
-_CC = {}
 def get_market_data(coins, last_data, pool):
     res = {}
     k_map = {"BTC": "XXBTZUSD", "ETH": "XETHZUSD", "SOL": "SOLUSD", "XRP": "XXRPZUSD", "DOGE": "XDGUSD"}
@@ -72,7 +71,6 @@ def get_market_data(coins, last_data, pool):
                 e9, e21 = ema(closes, 9), ema(closes, 21)
                 r14 = rsi(closes, 14)
                 v_spike = vols[-1] > (sum(vols[-6:-1])/5 * 1.5) if len(vols) >= 6 else False
-                _CC[c] = (now_c, e9, e21, r14, v_spike)
                 return c, cb_sp, e9, e21, r14, v_spike
         except Exception: pass
         return c, cb_sp, 0.0, 0.0, 50.0, False
@@ -97,7 +95,7 @@ def load_perf():
         exits = []
         for ln in LOG_PATH.open("r", errors="ignore"):
             d = json.loads(ln)
-            if d.get("event") == "EXIT": exits.append(d)
+            if d.get("event") == "EXIT" and float(d.get("ts", 0)) >= float(cfg.get("wl_reset_ts", 0)): exits.append(d)
         for c in COINS:
             c_exits = [e for e in exits if c in e["ticker"].upper()][-10:]
             if len(c_exits) >= 6:
@@ -148,7 +146,7 @@ def main():
                     wl[2] += v
             except Exception: pass
     perf_weights = load_perf()
-    last_mkt_data = {}; blk = {}
+    last_mkt_data = {}
     ls = lba = lbal = lp = 0.0
     bal = api.get_balance_cents()
     mt = os.path.getmtime(__file__)
@@ -228,18 +226,13 @@ def main():
                 yb, ya, nb, na, obi = qts(obs.get(t, {})); rem_s = rem(m); sp, sk = md.get("sp", 0), float(m.get("floor_strike") or 0)
                 if yb <= 0 and nb <= 0 or t in state or (t in cd and now < cd[t]) or sp <= 0 or sk <= 0: continue
                 
-                sd = "yes" if obi >= 0.08 else ("no" if obi <= -0.08 else ("yes" if md["e9"] > md["e21"] * 1.0001 else ("no" if md["e9"] < md["e21"] * 0.9999 else None)))
+                sd = "yes" if obi >= 0.08 else ("no" if obi <= -0.08 else None)
                 if not sd: continue
                 bid, ask = (yb, ya) if sd == "yes" else (nb, na)
-                if (ask - bid) > 2: blk["SPRD"] = blk.get("SPRD", 0) + 1; continue
-                if not (48 <= ask <= 91): blk["BAND"] = blk.get("BAND", 0) + 1; continue
+                if (ask - bid) > 2 or not (48 <= ask <= 91): continue
 
                 # Filters: Trend + BTC Lead-Lag + Agree
-                if cfg.get("test_trade") and 48 <= ask <= 68:
-                    q_sz = 1
-                    print(f"[TEST_TRADE] Triggering 1x {c} {sd.upper()} @{ask}c", flush=True)
-                else:
-                    if not md.get("agree"): blk["AGREE"] = blk.get("AGREE", 0) + 1; continue
+                if not md.get("agree"): continue
                 btc = mkt_data.get("BTC", {})
                 if c != "BTC":
                     if sd == "yes" and (btc["e9"] < btc["e21"] or btc["sp"] < btc.get("prev_sp", btc["sp"])): continue
@@ -253,11 +246,11 @@ def main():
                 sp_hist[c].append(sp)
                 z = (sp - sk) / (sp * vol_pct / 100.0 + 1e-6) * (1 if sd == "yes" else -1)
                 fv = 100.0 * 0.5 * (1 + math.erf(z / math.sqrt(2 * (rem_s / 900.0 + 0.01))))
-                if not cfg.get("test_trade") and fv - ask < 1.5: blk["FV"] = blk.get("FV", 0) + 1; continue
+                if fv - ask < 1.5: continue
 
                 # R/R Gate
                 rt_fee = fee(ask, 1) + fee(max(1, ask-10), 1)
-                if not cfg.get("test_trade") and (97 - ask - rt_fee) / (10 + rt_fee) < 1.35: blk["RR"] = blk.get("RR", 0) + 1; continue
+                if (97 - ask - rt_fee) / (10 + rt_fee) < 1.35: continue
 
                 # Dynamic Sizing
                 p_base = 0.15 + 0.20 * (min(1.0, abs(obi) + abs(z)/3.0))
@@ -265,11 +258,6 @@ def main():
                 q_sz = max(1, min(15, max_q, int((bal * p_base * perf_weights.get(c, 1.0)) // (ask + 6))))
                 if bal < (ask + 6) * q_sz + 30 or len(pos) >= 2: continue
                 
-                if cfg.get("test_trade"):
-                    cfg["test_trade"] = False
-                    CFG_PATH.write_text(json.dumps(cfg, indent=2))
-                    q_sz = 1
-                    print(f"[TEST_TRADE] Firing 1x {c} {sd.upper()} @{ask}c", flush=True)
                 r = api.place_order(t, sd, "buy", q_sz, ask)
                 oid = r.get("order", {}).get("order_id") or r.get("order_id") or r.get("id")
                 if oid:
@@ -279,8 +267,7 @@ def main():
 
             if now - lba >= 10.0:
                 mv = " ".join(f"{c}:{mkt_data[c]['sp']:.4f}" if c in ("XRP", "DOGE") else f"{c}:{int(round(mkt_data[c]['sp']))}" for c in COINS)
-                top_b = max(blk.items(), key=lambda x: x[1])[0] if blk else "NONE"; blk.clear()
-                print(f"[TIME] Cash:${bal/100:.2f} | W:{wl[0]}/L:{wl[1]} ({wl[2]:+.0f}c) | {mv} | Pos:{len(pos)} | Blk:{top_b}", flush=True)
+                print(f"[TIME] Cash:${bal/100:.2f} | W:{wl[0]}/L:{wl[1]} ({wl[2]:+.0f}c) | {mv} | Pos:{len(pos)}", flush=True)
                 lba = now
             time.sleep(0.5)
         except KeyboardInterrupt: break
