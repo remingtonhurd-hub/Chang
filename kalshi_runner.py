@@ -25,7 +25,7 @@ def qts(ob):
     yb, nb = (y[-1][0] if y else 0), (n[-1][0] if n else 0)
     ya, na = ((100 - nb) if nb else 100), ((100 - yb) if yb else 100)
     yv, nv = sum(q for _, q in y[-3:]), sum(q for _, q in n[-3:])
-    obi = (yv - nv) / (yv + nv) if (yv + nv) >= 15 else 0.0
+    obi = (yv - nv) / (yv + nv) if (yv + nv) >= 6 else 0.0
     return yb, ya, nb, na, obi
 
 def ema(data, period):
@@ -139,7 +139,7 @@ def main():
         for ln in LOG_PATH.open("r", errors="ignore"):
             try:
                 d = json.loads(ln)
-                if d.get("event") == "EXIT":
+                if d.get("event") == "EXIT" and float(d.get("ts", 0)) >= float(cfg.get("wl_reset_ts", 0)):
                     v = float(d.get("pnl", 0))
                     wl[0] += 1 if v > 0 else 0
                     wl[1] += 1 if v <= 0 else 0
@@ -208,7 +208,7 @@ def main():
                 sp_now = mkt_data.get(st["c"], {}).get("sp", 0)
                 safe_win = rem_s <= 75 and bid >= 88 and sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now >= st["sk"] * 1.0015) or (sd == "no" and sp_now <= st["sk"] * 0.9985))
                 
-                rsn = ("TARGET_97C" if bid >= 97 else "RATCHET_WIN" if st["gt"] and bid <= st["fl"] else "STRIKE_LOSS" if (sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now < st["sk"]) or (sd == "no" and sp_now > st["sk"])) and bid <= st["et"] - 10) else "HARD_FLOOR" if bid <= st["et"] - 28 else "TIME_OUT" if (rem_s <= 60 and not safe_win) else None)
+                rsn = ("TARGET_97C" if bid >= 97 else "RATCHET_WIN" if st["gt"] and bid <= st["fl"] else "STRIKE_LOSS" if (sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now < st["sk"]) or (sd == "no" and sp_now > st["sk"])) and bid <= st["et"] - 10) else "HARD_FLOOR" if bid <= st["et"] - 16 else "TIME_OUT" if (rem_s <= 60 and not safe_win) else None)
                 if rsn:
                     pnl = (bid - st["et"]) * q - (fee(st["et"], q) + fee(bid, q))
                     sell_px = bid if rsn in ("TARGET_97C", "RATCHET_WIN") else max(1, bid - 1)
@@ -229,7 +229,7 @@ def main():
                 sd = "yes" if obi >= 0.08 else ("no" if obi <= -0.08 else None)
                 if not sd: continue
                 bid, ask = (yb, ya) if sd == "yes" else (nb, na)
-                if (ask - bid) > 2: continue
+                if (ask - bid) > 2 or not (52 <= ask <= 82): continue
 
                 # Filters: Trend + BTC Lead-Lag + Agree
                 if not md.get("agree"): continue
