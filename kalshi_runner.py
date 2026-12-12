@@ -148,7 +148,7 @@ def main():
                     wl[2] += v
             except Exception: pass
     perf_weights = load_perf()
-    last_mkt_data = {}
+    last_mkt_data = {}; blk = {}
     ls = lba = lbal = lp = 0.0
     bal = api.get_balance_cents()
     mt = os.path.getmtime(__file__)
@@ -231,10 +231,11 @@ def main():
                 sd = "yes" if obi >= 0.08 else ("no" if obi <= -0.08 else None)
                 if not sd: continue
                 bid, ask = (yb, ya) if sd == "yes" else (nb, na)
-                if (ask - bid) > 2 or not (52 <= ask <= 82): continue
+                if (ask - bid) > 2: blk["SPRD"] = blk.get("SPRD", 0) + 1; continue
+                if not (52 <= ask <= 82): blk["BAND"] = blk.get("BAND", 0) + 1; continue
 
                 # Filters: Trend + BTC Lead-Lag + Agree
-                if not md.get("agree"): continue
+                if not md.get("agree"): blk["AGREE"] = blk.get("AGREE", 0) + 1; continue
                 btc = mkt_data.get("BTC", {})
                 if c != "BTC":
                     if sd == "yes" and (btc["e9"] < btc["e21"] or btc["sp"] < btc.get("prev_sp", btc["sp"])): continue
@@ -248,11 +249,11 @@ def main():
                 sp_hist[c].append(sp)
                 z = (sp - sk) / (sp * vol_pct / 100.0 + 1e-6) * (1 if sd == "yes" else -1)
                 fv = 100.0 * 0.5 * (1 + math.erf(z / math.sqrt(2 * (rem_s / 900.0 + 0.01))))
-                if fv - ask < 1.5: continue
+                if fv - ask < 1.5: blk["FV"] = blk.get("FV", 0) + 1; continue
 
                 # R/R Gate
                 rt_fee = fee(ask, 1) + fee(max(1, ask-10), 1)
-                if (97 - ask - rt_fee) / (10 + rt_fee) < 1.35: continue
+                if (97 - ask - rt_fee) / (10 + rt_fee) < 1.35: blk["RR"] = blk.get("RR", 0) + 1; continue
 
                 # Dynamic Sizing
                 p_base = 0.15 + 0.20 * (min(1.0, abs(obi) + abs(z)/3.0))
@@ -269,7 +270,8 @@ def main():
 
             if now - lba >= 10.0:
                 mv = " ".join(f"{c}:{mkt_data[c]['sp']:.4f}" if c in ("XRP", "DOGE") else f"{c}:{int(round(mkt_data[c]['sp']))}" for c in COINS)
-                print(f"[TIME] Cash:${bal/100:.2f} | W:{wl[0]}/L:{wl[1]} ({wl[2]:+.0f}c) | {mv} | Pos:{len(pos)}", flush=True)
+                top_b = max(blk.items(), key=lambda x: x[1])[0] if blk else "NONE"; blk.clear()
+                print(f"[TIME] Cash:${bal/100:.2f} | W:{wl[0]}/L:{wl[1]} ({wl[2]:+.0f}c) | {mv} | Pos:{len(pos)} | Blk:{top_b}", flush=True)
                 lba = now
             time.sleep(0.5)
         except KeyboardInterrupt: break
