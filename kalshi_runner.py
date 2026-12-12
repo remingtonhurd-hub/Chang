@@ -154,7 +154,7 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
     except Exception:
         pass
     tape_all = build_tape_summary(log_path, coin, side, ask)
-    strat = st.get("mode", "RUNNER")
+    strat = (st or {}).get("mode", "RUNNER")
     prompt = (
         f"Strict Kalshi 15m crypto binary trade gatekeeper. Reply ONLY 'APPROVE: <reason>' or 'VETO: <reason>'.\n"
         f"Ticker: {ticker} | Coin: {coin} | Side: {side.upper()} @ {ask}c (FV: {fv:.1f}c) | Time Left: {int(rem_s)}s\n"
@@ -255,7 +255,7 @@ def main():
                     if bid <= 0: continue
                     if not st:
                         coin_a = next((x for x in COINS if x in t.upper()), t.split("-")[0])
-                        st = state[t] = {"c": coin_a, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": st.get("mode", "RUNNER"), "et": bid, "q": q, "pk": bid, "fl": bid - 11, "gt": None}
+                        st = state[t] = {"c": coin_a, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": (st or {}).get("mode", "RUNNER"), "et": bid, "q": q, "pk": bid, "fl": bid - 11, "gt": None}
 
                     st["pk"] = max(st["pk"], bid); gn = st["pk"] - st["et"]
                     need_c = fee(st["et"], 1) + fee(bid, 1) + 2
@@ -264,7 +264,7 @@ def main():
                     sp_now = mkt_data.get(st["c"], {}).get("sp", 0)
                     safe_win = rem_s <= 75 and bid >= 88 and sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now >= st["sk"] * 1.0015) or (sd == "no" and sp_now <= st["sk"] * 0.9985))
                     
-                    m_mode = st.get("mode", "RUNNER"); rsn = ("SCALP_WIN" if (m_mode == "MICRO_SCALP" and bid >= st["et"] + 4) else "SCALP_STOP" if (m_mode == "MICRO_SCALP" and bid <= st["et"] - 3) else "TARGET_97C" if bid >= 97 else "RATCHET_WIN" if st["gt"] and bid <= st["fl"] else "STRIKE_LOSS" if (sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now < st["sk"]) or (sd == "no" and sp_now > st["sk"])) and bid <= st["et"] - 5) else "HARD_FLOOR" if bid <= st["et"] - 6 else "TIME_OUT" if (rem_s <= 45 and not safe_win) else None)
+                    m_mode = (st or {}).get("mode", "RUNNER"); rsn = ("SCALP_WIN" if (m_mode == "MICRO_SCALP" and bid >= st["et"] + 4) else "SCALP_STOP" if (m_mode == "MICRO_SCALP" and bid <= st["et"] - 3) else "TARGET_97C" if bid >= 97 else "RATCHET_WIN" if st["gt"] and bid <= st["fl"] else "STRIKE_LOSS" if (sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now < st["sk"]) or (sd == "no" and sp_now > st["sk"])) and bid <= st["et"] - 5) else "HARD_FLOOR" if bid <= st["et"] - 6 else "TIME_OUT" if (rem_s <= 45 and not safe_win) else None)
                     if rsn:
                         pnl = (bid - st["et"]) * q - (fee(st["et"], q) + fee(bid, q))
                         sell_px = bid if rsn in ("TARGET_97C", "RATCHET_WIN") else max(1, bid - 1)
@@ -327,7 +327,7 @@ def main():
                     r = api.place_order(t, sd, "buy", q_sz, ask)
                     oid = r.get("order", {}).get("order_id") or r.get("order_id") or r.get("id")
                     if oid:
-                        pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": st.get("mode", "RUNNER"), "px": ask, "q": q_sz, "ts": now}
+                        pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": (st or {}).get("mode", "RUNNER"), "px": ask, "q": q_sz, "ts": now}
                         print(f"[BUY] {t} ({sd.upper()}) {q_sz}x @{ask}c | FV:{fv:.1f} | RSI:{md['rsi']:.1f}", flush=True)
                         lbal = 0.0; break
 
