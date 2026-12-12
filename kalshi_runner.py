@@ -142,7 +142,7 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
         f"BTC: {btc.get('sp',0):.0f} (EMA9/21: {btc.get('e9',0):.0f}/{btc.get('e21',0):.0f})\n"
         f"Recent Exits: {' '.join(recent[-5:]) if recent else 'None'}\n"
         f"Rules: High-precision Kalshi 15m scalper across 15c-90c. VETO unless ALL align: "
-        f"(1) YES needs EMA9 > EMA21 by >=0.08% & RSI 52-74; NO needs EMA9 < EMA21 by >=0.08% & RSI 26-48, matching BTC trend. "
+        f"(1) YES needs EMA9 > EMA21 by >=0.08% & RSI 50-76; NO needs EMA9 < EMA21 by >=0.08% & RSI 24-50, matching BTC trend. "
         f"(2) Price-tier check: If ask < 40c (underdog), VETO unless strong momentum & OBI >= 0.08; "
         f"if ask > 77c (high-prob lock), VETO unless time left <= 540s so reversal risk is low. "
         f"(3) VETO if time left < 210s, OBI < 0.03, or this coin lost its last 2 exits."
@@ -238,7 +238,7 @@ def main():
 
                     st["pk"] = max(st["pk"], bid); gn = st["pk"] - st["et"]
                     need_c = fee(st["et"], 1) + fee(bid, 1) + 2
-                    st["gt"] = st.get("gt") or (now if gn >= need_c + 7 else None)
+                    st["gt"] = st.get("gt") or (now if gn >= need_c + 9 else None)
                     if st["gt"]: st["fl"] = max(st["fl"], st["et"] + need_c + 2, st["pk"] - 4)
                     sp_now = mkt_data.get(st["c"], {}).get("sp", 0)
                     safe_win = rem_s <= 75 and bid >= 88 and sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now >= st["sk"] * 1.0015) or (sd == "no" and sp_now <= st["sk"] * 0.9985))
@@ -264,7 +264,7 @@ def main():
                     sd = "yes" if obi >= 0.08 else ("no" if obi <= -0.08 else None)
                     if not sd: continue
                     bid, ask = (yb, ya) if sd == "yes" else (nb, na)
-                    if (ask - bid) > 2 or not (25 <= ask <= 62): continue
+                    if (ask - bid) > 2 or not (25 <= ask <= 64): continue
 
                     # Filters: Trend + BTC Lead-Lag + Agree
                     if not md.get("agree"): continue
@@ -281,7 +281,7 @@ def main():
                     sp_hist[c].append(sp)
                     z = (sp - sk) / (sp * vol_pct / 100.0 + 1e-6) * (1 if sd == "yes" else -1)
                     fv = 100.0 * 0.5 * (1 + math.erf(z / math.sqrt(2 * (rem_s / 900.0 + 0.01))))
-                    if fv - ask < 1.2: continue
+                    if fv - ask < (1.8 if c == "BTC" else 0.5): continue
 
                     # R/R Gate
                     rt_fee = fee(ask, 1) + fee(max(1, ask-10), 1)
