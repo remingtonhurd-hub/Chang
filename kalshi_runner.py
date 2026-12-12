@@ -180,8 +180,22 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
 def auto_hint(err, tb=""):
     m = re.search(r'kalshi_runner\.py", line (\d+)', tb or "")
     ln = int(m.group(1)) if m else 0
-    if "429" in str(err): return "FIX: Rate limit hit; auto-pausing 2s."
-    return f"FIX: {type(err).__name__} -> Line {ln}"
+    if "429" in str(err):
+        return "FIX: Rate limit hit; auto-pausing 2s."
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not key or ln <= 0:
+        return f"FIX: {type(err).__name__} -> Line {ln}"
+    try:
+        code_lines = Path(__file__).read_text().splitlines()
+        snippet = "\n".join(f"{i+1}: {code_lines[i]}" for i in range(max(0, ln-3), min(len(code_lines), ln+2)))
+        q = f"Python bot error {type(err).__name__}: {err} at line {ln}.\n{snippet}\nReply in 1 short line with the exact code fix."
+        ep = "https://googleapis.com"
+        r = requests.post(ep, headers={"x-goog-api-key": key}, json={"contents": [{"parts": [{"text": q}]}], "generationConfig": {"temperature": 0.1, "maxOutputTokens": 80}}, timeout=3.0).json()
+        fix_txt = r["candidates"][0]["content"]["parts"][0]["text"].strip().replace("\n", " ")
+        (BASE / "ai_crash_fix.txt").write_text(f"Line {ln} ({type(err).__name__}: {err})\n{fix_txt}\n")
+        return f"[AI SELF-FIX] Line {ln}: {fix_txt[:140]}"
+    except Exception:
+        return f"FIX: {type(err).__name__} -> Line {ln}"
 
 def main():
     cfg = json.loads(CFG_PATH.read_text()) if CFG_PATH.exists() else {}
