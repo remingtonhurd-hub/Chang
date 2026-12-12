@@ -97,7 +97,7 @@ def load_perf():
         exits = []
         for ln in LOG_PATH.open("r", errors="ignore"):
             d = json.loads(ln)
-            if d.get("event") == "EXIT" and float(d.get("ts", 0)) >= float(cfg.get("wl_reset_ts", 0)): exits.append(d)
+            if d.get("event") == "EXIT": exits.append(d)
         for c in COINS:
             c_exits = [e for e in exits if c in e["ticker"].upper()][-10:]
             if len(c_exits) >= 6:
@@ -185,7 +185,7 @@ def main():
 
             if now - ls >= 25.0 or not mkts:
                 raw = [m for s in (cfg.get("series_tickers") or SERIES) for m in api.get_open_markets(s) if any(x in m["ticker"].upper() for x in ("15M", "15")) and any(c in m["ticker"].upper() for c in COINS)]
-                mkts = sorted([m for m in raw if 120 <= rem(m) <= 850], key=rem)
+                mkts = sorted([m for m in raw if 90 <= rem(m) <= 905], key=rem)
                 mkt_map = {m.get("ticker"): m for m in raw}
                 ls = now
 
@@ -228,7 +228,7 @@ def main():
                 yb, ya, nb, na, obi = qts(obs.get(t, {})); rem_s = rem(m); sp, sk = md.get("sp", 0), float(m.get("floor_strike") or 0)
                 if yb <= 0 and nb <= 0 or t in state or (t in cd and now < cd[t]) or sp <= 0 or sk <= 0: continue
                 
-                sd = "yes" if obi >= 0.08 else ("no" if obi <= -0.08 else None)
+                sd = "yes" if obi >= 0.08 else ("no" if obi <= -0.08 else ("yes" if md["e9"] > md["e21"] * 1.0001 else ("no" if md["e9"] < md["e21"] * 0.9999 else None)))
                 if not sd: continue
                 bid, ask = (yb, ya) if sd == "yes" else (nb, na)
                 if (ask - bid) > 2: blk["SPRD"] = blk.get("SPRD", 0) + 1; continue
