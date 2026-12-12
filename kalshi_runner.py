@@ -85,7 +85,8 @@ def get_market_data(coins, last_data, pool):
         if c in last_data and cb_sp > 0 and kr_sp > 0:
             lcb, lkr = last_data[c].get("cb", 0), last_data[c].get("kr", 0)
             if lcb > 0 and lkr > 0: agree = (cb_sp - lcb) * (kr_sp - lkr) >= 0
-        res[c] = {"sp": sp, "cb": cb_sp, "kr": kr_sp, "e9": e9, "e21": e21, "rsi": r14, "v_spike": v_spike, "agree": agree}
+        def_prev = last_data.get(c, {}).get("sp", sp)
+        res[c] = {"sp": sp, "prev_sp": def_prev, "cb": cb_sp, "kr": kr_sp, "e9": e9, "e21": e21, "rsi": r14, "v_spike": v_spike, "agree": agree}
     return res
 
 def load_perf():
@@ -166,7 +167,7 @@ def main():
             if pend:
                 if any(p.get("ticker") == pend["t"] for p in pos):
                     t, sd, px, pq = pend["t"], pend["sd"], pend["px"], pend["q"]
-                    state[t] = {"c": pend["c"], "sd": sd, "sk": pend.get("sk", 0), "mode": pend.get("mode", "ACTIVE"), "et": px, "q": pq, "pk": px, "fl": px - 14, "gt": None}
+                    state[t] = {"c": pend["c"], "sd": sd, "sk": pend.get("sk", 0), "mode": pend.get("mode", "ACTIVE"), "et": px, "q": pq, "pk": px, "fl": px - 11, "gt": None}
                     fills.append((t, sd, px))
                     with open(LOG_PATH, "a") as f:
                         f.write(json.dumps({"ts": now, "event": "FILL", "ticker": t, "side": sd, "qty": pq, "entry": px, "mode": state[t]["mode"]}) + "\n")
@@ -197,18 +198,16 @@ def main():
                 if bid <= 0: continue
                 if not st:
                     coin_a = next((x for x in COINS if x in t.upper()), t.split("-")[0])
-                    st = state[t] = {"c": coin_a, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": "ACTIVE", "et": bid, "q": q, "pk": bid, "fl": bid - 14, "gt": None}
+                    st = state[t] = {"c": coin_a, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": "ACTIVE", "et": bid, "q": q, "pk": bid, "fl": bid - 11, "gt": None}
 
                 st["pk"] = max(st["pk"], bid); gn = st["pk"] - st["et"]
                 need_c = fee(st["et"], 1) + fee(bid, 1) + 2
-                st["gt"] = st.get("gt") or (now if bid >= st["et"] + need_c + 2 else None)
-                if gn >= need_c + 4: st["fl"] = max(st["fl"], st["pk"] - 2)
-                elif st["gt"] and (now - st["gt"] >= 5): st["fl"] = max(st["fl"], st["et"] + need_c)
-
+                st["gt"] = st.get("gt") or (now if gn >= need_c + 7 else None)
+                if st["gt"]: st["fl"] = max(st["fl"], st["et"] + need_c + 2, st["pk"] - 4)
                 sp_now = mkt_data.get(st["c"], {}).get("sp", 0)
                 safe_win = rem_s <= 75 and bid >= 88 and sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now >= st["sk"] * 1.0015) or (sd == "no" and sp_now <= st["sk"] * 0.9985))
                 
-                rsn = ("TARGET_97C" if bid >= 97 else "RATCHET_WIN" if st["gt"] and bid <= st["fl"] else "STRIKE_LOSS" if (sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now < st["sk"]) or (sd == "no" and sp_now > st["sk"])) and bid <= st["et"] - 10) else "HARD_FLOOR" if bid <= st["et"] - 16 else "TIME_OUT" if (rem_s <= 60 and not safe_win) else None)
+                rsn = ("TARGET_97C" if bid >= 97 else "RATCHET_WIN" if st["gt"] and bid <= st["fl"] else "STRIKE_LOSS" if (sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now < st["sk"]) or (sd == "no" and sp_now > st["sk"])) and bid <= st["et"] - 8) else "HARD_FLOOR" if bid <= st["et"] - 11 else "TIME_OUT" if (rem_s <= 60 and not safe_win) else None)
                 if rsn:
                     pnl = (bid - st["et"]) * q - (fee(st["et"], q) + fee(bid, q))
                     sell_px = bid if rsn in ("TARGET_97C", "RATCHET_WIN") else max(1, bid - 1)
@@ -217,7 +216,7 @@ def main():
                         f.write(json.dumps({"ts": now, "event": "EXIT", "reason": rsn, "ticker": t, "side": sd, "qty": q, "entry": st["et"], "exit": bid, "pnl": pnl, "net_pnl": pnl, "mode": st.get("mode", "ACTIVE")}) + "\n")
                     print(f"[EXIT][{st.get('mode','ACTIVE')}] {rsn} {t} @{bid}c ({pnl:+.1f}c)", flush=True)
                     wl[0] += 1 if pnl > 0 else 0; wl[1] += 1 if pnl <= 0 else 0; wl[2] += pnl
-                    cd[t] = now + (45 if pnl > 0 else 900)
+                    cd[t] = now + 900
                     state.pop(t, None); lbal = 0.0
 
             for m in mkts:
@@ -229,7 +228,7 @@ def main():
                 sd = "yes" if obi >= 0.08 else ("no" if obi <= -0.08 else None)
                 if not sd: continue
                 bid, ask = (yb, ya) if sd == "yes" else (nb, na)
-                if (ask - bid) > 2 or not (48 <= ask <= 91): continue
+                if (ask - bid) > 2 or not (45 <= ask <= 74): continue
 
                 # Filters: Trend + BTC Lead-Lag + Agree
                 if not md.get("agree"): continue
