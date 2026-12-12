@@ -168,7 +168,10 @@ def main():
                     with open(LOG_PATH, "a") as f:
                         f.write(json.dumps({"ts": now, "event": "EXIT", "reason": rsn, "ticker": t, "side": sd, "qty": q, "entry": st["et"], "exit": bid, "pnl": pnl, "net_pnl": pnl, "mode": st.get("mode", "ACTIVE")}) + "\n")
                     print(f"[EXIT][{st.get('mode','ACTIVE')}] {rsn} {t} @{bid}c ({pnl:+.1f}c)", flush=True)
-                    cd[t] = now + 900
+                    if rsn in ("STRIKE_LOSS", "HARD_FLOOR", "TIME_OUT") or pnl < 0:
+                        cd[t] = now + 900
+                    else:
+                        cd[t] = now + 45
                     state.pop(t, None)
                     lbal = 0.0
 
