@@ -189,9 +189,9 @@ def main():
                     st = state[t] = {"c": coin_a, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": "ACTIVE", "et": bid, "q": q, "pk": bid, "fl": bid - 14, "gt": None}
 
                 st["pk"] = max(st["pk"], bid); gn = st["pk"] - st["et"]
-                st["gt"] = st.get("gt") or (now if bid >= st["et"] + (2 if st.get("mode") == "QUIET" else 3) else None)
-                if gn >= 6: st["fl"] = max(st["fl"], st["pk"] - (1 if rem_s <= 90 else 3))
-                elif st["gt"] and (now - st["gt"] >= 3): st["fl"] = max(st["fl"], st["et"] + 1)
+                st["gt"] = st.get("gt") or (now if bid >= st["et"] + 5 else None)
+                if gn >= 8: st["fl"] = max(st["fl"], st["pk"] - (2 if rem_s <= 90 else 3))
+                elif st["gt"] and (now - st["gt"] >= 6): st["fl"] = max(st["fl"], st["et"] + 4)
 
                 sp_now = mkt_data.get(st["c"], {}).get("sp", 0)
                 safe_win = rem_s <= 75 and bid >= 88 and sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now >= st["sk"] * 1.0015) or (sd == "no" and sp_now <= st["sk"] * 0.9985))
