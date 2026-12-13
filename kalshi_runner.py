@@ -319,7 +319,10 @@ def main():
                     sp_hist[c].append(sp)
                     z = (sp - sk) / (sp * vol_pct / 100.0 + 1e-6) * (1 if sd == "yes" else -1)
                     fv = 100.0 * 0.5 * (1 + math.erf(z / math.sqrt(2 * (rem_s / 900.0 + 0.01))))
-                    if ask < 42 or fv - ask < (3.5 if c == "BTC" else 1.8): continue
+                    _sp = json.loads(open("strategy_params.json").read()) if os.path.exists("strategy_params.json") else {}
+                    if c not in _sp.get("active_coins", COINS): continue
+                    if ask < _sp.get("min_ask", 38) or ask > _sp.get("max_ask", 82): continue
+                    if fv - ask < (_sp.get("btc_edge", 2.0) if c == "BTC" else _sp.get("alt_edge", 0.8)): continue
 
                 # R/R Gate
                 rt_fee = fee(ask, 1) + fee(max(1, ask-10), 1)
@@ -336,7 +339,10 @@ def main():
                 md["sk_pct"]=((sp-sk)/sk*100.0) if sk>0 else 0.0
                 ema_gap = abs(md.get("e9", 0) - md.get("e21", 0)) / md.get("e21", 1) * 100.0 if md.get("e21", 0) > 0 else 0.0
                 md["regime"] = "QUIET" if vol_pct < 0.08 else ("TRENDING" if ema_gap >= 0.12 else "CHOPPY")
-                if ask < 42 or fv - ask < (3.5 if c == "BTC" else 1.8): continue
+                _sp = json.loads(open("strategy_params.json").read()) if os.path.exists("strategy_params.json") else {}
+                if c not in _sp.get("active_coins", COINS): continue
+                if ask < _sp.get("min_ask", 38) or ask > _sp.get("max_ask", 82): continue
+                if fv - ask < (_sp.get("btc_edge", 2.0) if c == "BTC" else _sp.get("alt_edge", 0.8)): continue
                 ok_ai, rsn_ai = ai_gatekeeper(t, c, sd, ask, fv, rem_s, md, btc, obi, LOG_PATH)
                 if not ok_ai:
                     print(f"[AI VETO] {t} ({(sd or "").upper()}) @{ask}c | {rsn_ai}", flush=True)
@@ -351,6 +357,11 @@ def main():
                     lbal = 0.0; break
 
                     q_str = " ".join(f"{k}:{int(mkt_data.get(k,{}).get('sp',0))}" for k in COINS if mkt_data.get(k,{}).get('sp',0)>0)
+                if now - globals().get("_lscan", 0) >= 15.0:
+                    globals()["_lscan"] = now
+                    _sp_s = json.loads(open("strategy_params.json").read()) if os.path.exists("strategy_params.json") else {}
+                    _pxs = " ".join(f"{k}:{int(mkt_data.get(k,{}).get('sp',0))}" for k in COINS if mkt_data.get(k,{}).get('sp',0)>0)
+                    print(f"[SCAN] Bal:\${bal/100:.2f} | Pos:{len(pos)} | Ask>={_sp_s.get('min_ask',38)}c Edge:{_sp_s.get('btc_edge',2.0)}/{_sp_s.get('alt_edge',0.8)} | {_pxs}", flush=True)
                 if now - lba >= 0.5:
                     q_str = " ".join(f"{k}:{int(mkt_data.get(k,{}).get('sp',0))}" for k in COINS if mkt_data.get(k,{}).get('sp',0)>0)
                     mv = " ".join(f"{c}:{mkt_data[c]['sp']:.4f}" if c in ("XRP", "DOGE") else f"{c}:{int(round(mkt_data[c]['sp']))}" for c in COINS)
