@@ -368,13 +368,15 @@ def main():
                     try:
                         _cp = json.loads(open("strategy_params.json").read())
                         _v = float((mkt_data.get("BTC") or {}).get("vol", 0.08))
-                        _idle = now - globals().get("_ltrade_ts", now - 25)
-                        _cp["min_ask"] = 34 if _idle > 20 else 42
-                        _cp["btc_edge"] = 0.8 if _idle > 20 else 1.3
-                        _cp["alt_edge"] = 0.2 if _idle > 20 else 0.4
-                        _cp["rr_min"] = 0.22 if _idle > 20 else 0.30
-                        _cp["ratchet_add"] = 2
-                        _cp["trail_cents"] = 1 if _v < 0.10 else 2
+                        # In quiet markets (_v < 0.10%), demand high-prob 68c-86c setups; in active moves, allow 52c-84c
+                        _cp["min_ask"] = 68 if _v < 0.10 else 52
+                        _cp["max_ask"] = 86
+                        _cp["btc_edge"] = 1.5 if _v < 0.10 else 2.2
+                        _cp["alt_edge"] = 0.6 if _v < 0.10 else 1.0
+                        _cp["rr_min"] = 0.12
+                        _cp["ratchet_add"] = 4
+                        _cp["trail_cents"] = 2
+                        _cp["stop_cents"] = 6
                         open("strategy_params.json", "w").write(json.dumps(_cp, indent=2) + "\n")
                     except Exception: pass
                 if now - lba >= 0.5:
