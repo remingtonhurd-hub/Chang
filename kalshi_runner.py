@@ -307,6 +307,7 @@ def main():
                     sd = "yes" if (_ed_y >= _ed_n and _ed_y > -5) else ("no" if _ed_n > -5 else None)
                     if not sd: continue
                     bid, ask = (yb, ya) if sd == "yes" else (nb, na)
+                    btc = mkt_data.get("BTC", {})
                     _sp = json.loads(open("strategy_params.json").read()) if os.path.exists("strategy_params.json") else {}
                     _sm = (_sp.get("strat_mode") or "AUTO").upper()
                     _bvel = float((btc or {}).get("vel", 0))
@@ -326,7 +327,6 @@ def main():
                     if (ask - bid) > 2 or not md["strat"]: continue
 
                     # Filters: Trend + BTC Lead-Lag + Agree
-                    btc = mkt_data.get("BTC", {})
                     
 
                     # Fair Value Mispricing
