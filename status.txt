@@ -1,5 +1,5 @@
-Updated: Sun Dec 13 14:35:16 2026
-Proc: RUNNING | Exits: 320 (W:137/L:183) | Net: -609.0c
+Updated: Sun Dec 13 14:37:42 2026
+Proc: DOWN | Exits: 320 (W:137/L:183) | Net: -609.0c
 
 === RECENT EXITS ===
 RUNNER | RATCHET_WIN | KXETH15M-26DEC131215-15 | 45c->52c (+3.0c)

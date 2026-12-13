@@ -137,7 +137,7 @@ def run():
                     ca = next((c for c in COINS if t.upper().startswith(f"KX{c}")), t.split("-")[0])
                     if not state.get(t):
                         ac = (pend or {}).get("ai_cfg") or {}
-                        ep = fills.get(t, 0) if fills.get(t, 0) > 0 else bid
+                        ep = (pend or {}).get("px", 0) if (pend and pend.get("t") == t) else bid
                         state[t] = {"c": ca, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": (pend or {}).get("mode", "RUNNER"), "et": ep, "q": q, "pk": max(ep, bid), "fl": ep - ac.get("stop", 5), "rt": ac.get("ratchet", 3), "tp": ac.get("target", 94), "gt": None}
                         if pend and pend.get("t") == t:
                             open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "FILL", "ticker": t, "side": sd, "qty": q, "entry": ep}) + "\n")
@@ -155,7 +155,7 @@ def run():
                         cli.place_order(t, sd, "sell", q, bid if rsn in ("TARGET_WIN", "RATCHET_WIN") else max(1, bid - 1))
                         open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "EXIT", "ticker": t, "reason": rsn, "side": sd, "qty": q, "entry": state[t]["et"], "exit": bid, "pnl": pnl}) + "\n")
                         print(f"[EXIT] {t} ({rsn}) | {state[t]['et']}c->{bid}c | PnL:{pnl:+.1f}c", flush=True)
-                        if pnl < 0 or rsn in ("STRIKE_LOSS", "HARD_FLOOR"): cd[t] = now + 15
+                        cd[t] = now + 60
                         state.pop(t, None); last_bal_t = 0.0
                 for k in list(state):
                     if k not in act: state.pop(k, None)
@@ -201,7 +201,7 @@ def run():
                             if best is None or score > best[0]: best = (score, ed, t, c, sd, sk, entry_px, fv, rs, st, obi, md, is_maker)
                 if best and not pend and len(pos) < 2:
                     score, ed, t, c, sd, sk, entry_px, fv, rs, st, obi, md, is_maker = best
-                    q_sz = max(1, min(3, int((bal * 0.45) // (entry_px + 2))))
+                    q_sz = 1 if bal < 500 else max(1, min(3, int((bal * 0.35) // (entry_px + 2))))
                     if bal >= (entry_px + fee(entry_px, 1) + 1) * q_sz:
                         ai_cfg = {"stop": 5, "ratchet": 2 if is_maker else 3, "target": min(96, entry_px + 5) if is_maker else 94}
                         res = cli.place_order(t, sd, "buy", q_sz, entry_px)
