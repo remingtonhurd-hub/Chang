@@ -68,16 +68,19 @@ def run():
                             pend, last_bal_t = None, 0.0
 
                     state[t]["pk"] = max(state[t]["pk"], bid)
+                    if state[t]["pk"] >= state[t]["et"] + 2:
+                        state[t]["fl"] = max(state[t]["fl"], state[t]["et"] + 1)
+                        if not state[t]["gt"]: state[t]["gt"] = now
                     if state[t]["pk"] >= state[t]["et"] + fee(state[t]["et"], 1) + fee(bid, 1) + state[t]["rt"]:
-                        state[t]["fl"] = max(state[t]["fl"], state[t]["pk"] - 2)
+                        state[t]["fl"] = max(state[t]["fl"], state[t]["pk"] - 1)
                         if not state[t]["gt"]: state[t]["gt"] = now
 
                     spn = last_md.get(ca, {}).get("sp", 0)
                     rsn = None
                     if bid >= state[t]["tp"]: rsn = "TARGET_WIN"
                     elif state[t]["gt"] and bid <= state[t]["fl"]: rsn = "RATCHET_WIN"
-                    elif spn > 0 and state[t]["sk"] > 0 and ((sd == "yes" and spn < state[t]["sk"]) or (sd == "no" and spn > state[t]["sk"])) and bid <= state[t]["et"] - 5: rsn = "STRIKE_LOSS"
-                    elif bid <= state[t]["et"] - 6: rsn = "HARD_FLOOR"
+                    elif spn > 0 and state[t]["sk"] > 0 and ((sd == "yes" and spn < state[t]["sk"]) or (sd == "no" and spn > state[t]["sk"])) and bid <= state[t]["et"] - 3: rsn = "STRIKE_LOSS"
+                    elif bid <= state[t]["et"] - 4: rsn = "HARD_FLOOR"
 
                     if rsn:
                         if state[t].get("tp_oid"):
@@ -142,9 +145,11 @@ def run():
                             fv = 100.0 * 0.5 * (1.0 + math.erf(z / math.sqrt(2.0 * (rs / dur + 0.01))))
                             ed = fv - entry_px
                             if ed < (1.6 if is_maker else 2.4): continue
-                            if entry_px < 68:
-                                tok = (sd == "yes" and md.get("e9", 0) > md.get("e21", 0) and md.get("rsi", 50) >= 50) or (sd == "no" and md.get("e9", 0) < md.get("e21", 0) and md.get("rsi", 50) <= 50)
-                                if not tok: continue
+                            vel_ok = (sd == "yes" and sp >= md.get("psp", sp)) or (sd == "no" and sp <= md.get("psp", sp))
+                            obi_ok = (sd == "yes" and obi >= 0.08) or (sd == "no" and obi <= -0.08)
+                            dist_ok = (sd == "yes" and (sp - sk) / sp >= 0.0004) or (sd == "no" and (sk - sp) / sp >= 0.0004)
+                            mom_ok = (sd == "yes" and md.get("e9", 0) > md.get("e21", 0) and md.get("rsi", 50) >= 53) or (sd == "no" and md.get("e9", 0) < md.get("e21", 0) and md.get("rsi", 50) <= 47)
+                            if not (vel_ok and obi_ok and mom_ok and (dist_ok or ed >= 3.5)): continue
 
                             score = ed + (1.5 if is_maker else 0.0)
                             if best is None or score > best[0]:
