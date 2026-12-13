@@ -87,7 +87,7 @@ def run():
                         r_sell = cli.place_order(t, sd, "sell", q, sell_px)
                         if r_sell.get("order") or r_sell.get("order_id"):
                             pnl = (sell_px - state[t]["et"]) * q - fee(state[t]["et"], q) - fee(sell_px, q)
-                            open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "EXIT", "ticker": t, "reason": rsn, "side": sd, "qty": q, "entry": state[t]["et"], "exit": sell_px, "pnl": pnl}) + chr(10))
+                            open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "EXIT", "ticker": t, "reason": rsn, "side": sd, "qty": q, "entry": state[t]["et"], "exit": sell_px, "pnl": pnl, "net_pnl": pnl, "pnl_cents": pnl}) + chr(10))
                             print(f"[EXIT] {t} ({rsn}) | {state[t]['et']}c->{sell_px}c | PnL:{pnl:+.1f}c", flush=True)
                             cd[t] = now + 60
                             state.pop(t, None)
@@ -99,7 +99,7 @@ def run():
                         if st_old and st_old.get("tp_oid"):
                             tp_px = min(95, st_old["et"] + 6)
                             pnl = (tp_px - st_old["et"]) * st_old["q"]
-                            open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "EXIT", "ticker": k, "reason": "MAKER_TP_WIN", "side": st_old["sd"], "qty": st_old["q"], "entry": st_old["et"], "exit": tp_px, "pnl": pnl}) + chr(10))
+                            open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "EXIT", "ticker": k, "reason": "MAKER_TP_WIN", "side": st_old["sd"], "qty": st_old["q"], "entry": st_old["et"], "exit": tp_px, "pnl": pnl, "net_pnl": pnl, "pnl_cents": pnl}) + chr(10))
                             print(f"[EXIT] {k} (MAKER_TP_WIN) | {st_old['et']}c->{tp_px}c | PnL:{pnl:+.1f}c", flush=True)
                             cd[k] = now + 60
 
@@ -152,7 +152,7 @@ def run():
 
                 if best and not pend:
                     score, ed, t, c, sd, sk, entry_px, fv, rs, obi, md, is_maker = best
-                    tot_eq = bal + sum(v['et'] * v['q'] for v in state.values()); unit_c = entry_px + fee(entry_px, 1) + 1; q_sz = max(1, min(10, int((tot_eq * 0.33) // unit_c))) if unit_c <= tot_eq * 0.35 else 0
+                    tot_eq = bal + sum(v['et'] * v['q'] for v in state.values()); unit_c = entry_px + fee(entry_px, 1) + 1; q_sz = 1 if (entry_px < 60 and unit_c <= tot_eq * 0.35) else (max(1, min(4, int((tot_eq * 0.33) // unit_c))) if unit_c <= tot_eq * 0.35 else 0)
                     if q_sz >= 1 and bal >= unit_c * q_sz:
                         ok_ai, rsn_ai, ai_cfg = ask_gemini(t, c, sd, entry_px, fv, rs, md, btc, obi, str(LOG_PATH))
                         if not ok_ai:
