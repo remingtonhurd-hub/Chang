@@ -321,8 +321,16 @@ def main():
                         if sd == "yes" and (btc["e9"] < btc["e21"] or btc["sp"] < btc.get("prev_sp", btc["sp"])): continue
                         if sd == "no" and (btc["e9"] > btc["e21"] or btc["sp"] > btc.get("prev_sp", btc["sp"])): continue
                     
-                    if sd == "yes" and not (40 <= md["rsi"] <= 85): continue
-                    if sd == "no" and not (15 <= md["rsi"] <= 60): continue
+                    _sm = (_sp.get("strat_mode") or "AUTO").upper()
+                    _bvel = float((btc or {}).get("vel", 0))
+                    _sk_dist = abs(sp - sk) / sp * 100.0 if sp > 0 and sk > 0 else 9.9
+                    _ok_r = (46 <= ask <= 74 and ((sd == "yes" and 52 <= md["rsi"] <= 84) or (sd == "no" and 16 <= md["rsi"] <= 48)))
+                    _ok_m = (36 <= ask <= 58 and ((sd == "yes" and md["rsi"] <= 46) or (sd == "no" and md["rsi"] >= 54)))
+                    _ok_l = (rem_s <= 240 and 74 <= ask <= 90 and ((sd == "yes" and sp > sk) or (sd == "no" and sp < sk)))
+                    _ok_g = (c != "BTC" and 44 <= ask <= 74 and ((sd == "yes" and _bvel >= 0.015) or (sd == "no" and _bvel <= -0.015)))
+                    _ok_s = (44 <= ask <= 62 and _sk_dist <= 0.12 and ((sd == "yes" and obi >= 0.10) or (sd == "no" and obi <= -0.10)))
+                    _strat_hit = _ok_r if _sm=="RUNNER" else (_ok_m if _sm=="MICRO_SCALP" else (_ok_l if _sm=="LATE_LOCK" else (_ok_g if _sm=="LEADER_LAG" else (_ok_s if _sm=="STRIKE_SNIPE" else (_ok_r or _ok_m or _ok_l or _ok_g or _ok_s)))))
+                    if not _strat_hit: continue
 
                     # Fair Value Mispricing
                     vol_pct = max(0.12, (max(sp_hist[c]) - min(sp_hist[c])) / sp * 100.0 if len(sp_hist[c]) >= 4 else 0.15)
