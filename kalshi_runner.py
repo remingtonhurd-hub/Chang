@@ -154,7 +154,7 @@ def run():
                     if rsn:
                         pnl = (bid - state[t]["et"]) * q - fee(state[t]["et"], q) - fee(bid, q)
                         cli.place_order(t, sd, "sell", q, bid if rsn in ("TARGET_WIN", "RATCHET_WIN") else max(1, bid - 1))
-                        open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "EXIT", "ticker": t, "reason": rsn, "side": sd, "qty": q, "entry": state[t]["et"], "exit": bid, "pnl": pnl}) + "\n")
+                        open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "EXIT", "ticker": t, "reason": rsn, "card": state[t].get("card", "AUTO"), "side": sd, "qty": q, "entry": state[t]["et"], "exit": bid, "pnl": pnl}) + "\n")
                         print(f"[EXIT] {t} ({rsn}) | {state[t]['et']}c->{bid}c | PnL:{pnl:+.1f}c", flush=True)
                         if pnl < 0 or rsn in ("STRIKE_LOSS", "HARD_FLOOR"): cd[t] = now + 15
                         state.pop(t, None); last_bal_t = 0.0
@@ -183,19 +183,42 @@ def run():
                     if sk <= 0 or t in state or cd.get(t, 0) > now: continue
                     yb, ya, nb, na, obi = cta(cli.get_orderbook(t))
                     for sd, bid, ask in (("yes", yb, ya), ("no", nb, na)):
-                        if ask <= 0 or ask >= 95: continue
-                        st = "LATE_LOCK" if (rs <= 120 and 82 <= ask <= 91) else ("MICRO_SCALP" if (120 < rs <= 360 and 35 <= ask <= 65) else ("RUNNER" if (rs > 360 and 30 <= ask <= 62) else ""))
-                        if not st or (ask - bid) > (1 if ask < 65 else 2) or not md.get("agree"): continue
+                        if ask < 18 or ask > 78 or bid < 15 or (ask - bid) > 4: continue
+                        if not md.get("agree"): continue
+                        if t in state and (state[t]["sd"] != sd or bid < state[t]["et"] + 4): continue
+                        entry_px = (bid + 1) if (ask - bid) >= 2 else ask
+                        is_maker = entry_px < ask
                         z = ((sp - sk) / (sp * vp / 100.0 + 1e-6)) * (1 if sd == "yes" else -1)
-                        fv = 100.0 * 0.5 * (1.0 + math.erf(z / math.sqrt(2.0 * (rs / 900.0 + 0.01))))
-                        ed = fv - ask
-                        if ed < (sp_cfg.get("btc_edge", 1.8) if c == "BTC" else sp_cfg.get("alt_edge", 1.5)): continue
-                        if ask < 65:
-                            tok = (sd == "yes" and md.get("e9", 0) > md.get("e21", 0) and md.get("rsi", 50) >= 52) or (sd == "no" and md.get("e9", 0) < md.get("e21", 0) and md.get("rsi", 50) <= 48)
-                            if not tok or ed < 3.0: continue
-                        rf = fee(ask, 1) + fee(max(1, ask - 10), 1)
-                        if (97 - ask - rf) / (10 + rf) < sp_cfg.get("rr_min", 0.35): continue
-                        if best is None or ed > best[0]: best = (ed, t, c, sd, sk, ask, fv, rs, st, obi, md)
+                        fv = 100.0 * 0.5 * (1.0 + math.erf(z / math.sqrt(2.0 * (rs / dur + 0.01))))
+                        ed = fv - entry_px
+                        if ed < (1.5 if is_maker else 2.2): continue
+                        rv, eu, ed_f = md.get("rsi", 50), md.get("e9", 0) > md.get("e21", 0), md.get("e9", 0) < md.get("e21", 0)
+                        d1 = sp - md.get("psp", sp); d2 = md.get("psp", sp) - md.get("ppsp", sp)
+                        vo = (sd == "yes" and d1 >= 0) or (sd == "no" and d1 <= 0)
+                        acc = (sd == "yes" and d1 > 0 and d1 >= d2) or (sd == "no" and d1 < 0 and d1 <= d2)
+                        dc = ((sp - sk) / sp) if sd == "yes" else ((sk - sp) / sp)
+                        bu = btc.get("e9", 0) > btc.get("e21", 0) and btc.get("rsi", 50) >= 56
+                        bd = btc.get("e9", 0) < btc.get("e21", 0) and btc.get("rsi", 50) <= 44
+                        card = ""
+                        if rs <= 180 and dc >= 0.0008 and entry_px >= 60 and ((sd == "yes" and obi >= 0.05) or (sd == "no" and obi <= -0.05)): card = "STRIKE_DEFEND_LATE"
+                        elif 180 < rs <= 420 and dc >= 0.0006 and 64 <= entry_px <= 78 and md.get("regime") == "CHOPPY": card = "THETA_HARVEST"
+                        elif acc and ed >= 2.5 and ((sd == "yes" and obi >= 0.25) or (sd == "no" and obi <= -0.25)): card = "ACCEL_IMPULSE"
+                        elif "15M" in t and ed >= 4.2 and vo and ((sd == "yes" and eu) or (sd == "no" and ed_f)): card = "CROSS_TF_ARB"
+                        elif md.get("regime") == "CHOPPY" and ((sd == "yes" and rv <= 30 and obi >= 0.10) or (sd == "no" and rv >= 70 and obi <= -0.10)): card = "MEAN_REVERSION"
+                        elif is_maker and (ask - bid) >= 2 and ed >= 2.5 and ((sd == "yes" and obi >= 0.05) or (sd == "no" and obi <= -0.05)): card = "MAKER_SPREAD_CAPTURE"
+                        elif c != "BTC" and ed >= 2.8 and ((sd == "yes" and bu and obi >= 0.05) or (sd == "no" and bd and obi <= -0.05)): card = "BTC_LEADER_SYMPATHY"
+                        elif vo and ed >= 2.0 and ((sd == "yes" and obi >= 0.35) or (sd == "no" and obi <= -0.35)): card = "OBI_WALL_IMBALANCE"
+                        elif 22 <= entry_px <= 42 and ed >= 5.0 and vo and ((sd == "yes" and eu) or (sd == "no" and ed_f)): card = "DISCOUNT_VALUE_BOUNCE"
+                        elif vo and ((sd == "yes" and eu and 51 <= rv <= 62 and obi >= 0.08) or (sd == "no" and ed_f and 38 <= rv <= 49 and obi <= -0.08)): card = "EMA_CROSS_IGNITION"
+                        elif vp >= 0.22 and vo and ed >= 3.5 and ((sd == "yes" and eu and obi >= 0.10) or (sd == "no" and ed_f and obi <= -0.10)): card = "VOLATILITY_SURGE"
+                        elif "1H" in t and rs >= 600 and vo and ((sd == "yes" and eu and rv >= 52 and obi >= 0.06) or (sd == "no" and ed_f and rv <= 48 and obi <= -0.06)): card = "1H_TREND_RIDER"
+                        elif vo and ((sd == "yes" and eu and rv >= 53 and obi >= 0.08) or (sd == "no" and ed_f and rv <= 47 and obi <= -0.08)) and (dc >= 0.0004 or ed >= 3.5): card = "MOMENTUM_BREAKOUT"
+                        if not card: continue
+                        c_hist = [json.loads(l) for l in open(LOG_PATH, errors="ignore") if f'"card": "{card}"' in l and '"EXIT"' in l] if LOG_PATH.exists() else []
+                        c_bonus = 2.0 if (len(c_hist) >= 3 and sum(1 for x in c_hist if float(x.get("pnl", 0)) > 0) / len(c_hist) >= 0.65) else (-2.0 if (len(c_hist) >= 3 and sum(1 for x in c_hist if float(x.get("pnl", 0)) > 0) / len(c_hist) < 0.40) else 0.0)
+                        mdc = dict(md); mdc["strat"] = card
+                        score = ed + (1.5 if is_maker else 0.0) + c_bonus
+                        if best is None or score > best[0]: best = (score, ed, t, c, sd, sk, entry_px, fv, rs, obi, mdc, is_maker)
                 if best and not pend and len(pos) < 2:
                     ed, t, c, sd, sk, ask, fv, rs, st, obi, md = best
                     print(f"[TOP] {t} ({sd.upper()}) Ask:{ask}c FV:{fv:.1f}c Edge:{ed:+.1f}c | Rem:{int(rs)}s", flush=True)
@@ -210,7 +233,7 @@ def run():
                             res = cli.place_order(t, sd, "buy", 1, ask)
                             oid = res.get("order", {}).get("order_id") or res.get("order_id")
                             if oid:
-                                pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": st, "px": ask, "q": 1, "ts": now, "ai_cfg": ai_cfg}
+                                pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": st, "px": ask, "q": 1, "ts": now, "card": md.get("strat", "AUTO"), "ai_cfg": ai_cfg}
                                 print(f"[BUY] {t} ({sd.upper()}) 1x @{ask}c | Mode:{st} | RSI:{md.get('rsi',50):.1f}", flush=True)
                 ex_all = [json.loads(ln) for ln in open(LOG_PATH, errors="ignore") if '"EXIT"' in ln] if LOG_PATH.exists() else []
                 wc = sum(1 for e in ex_all if float(e.get("pnl", 0)) > 0)
