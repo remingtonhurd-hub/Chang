@@ -270,7 +270,7 @@ def main():
                     yb, ya, nb, na, _ = qts(obs.get(t, {})); bid = yb if sd == "yes" else nb
                     if bid <= 0: continue
                     coin_a = next((x for x in COINS if x in t.upper()), t.split("-")[0])
-                    st = state.setdefault(t, {"c": coin_a, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": "RUNNER", "et": bid, "q": q, "pk": bid, "fl": bid - 11, "gt": None})
+                    state.setdefault(t, {"c": coin_a, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": "RUNNER", "et": bid, "q": q, "pk": bid, "fl": bid - 11, "gt": None})
 
                 state[t]["pk"] = max(state[t]["pk"], bid); gn = state[t]["pk"] - state[t]["et"]
                 need_c = fee(state[t]["et"], 1) + fee(bid, 1) + 2
