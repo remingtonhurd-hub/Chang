@@ -289,7 +289,7 @@ def main():
                         print(f"[EXIT][{st.get('mode','ACTIVE')}] {rsn} {t} @{bid}c ({pnl:+.1f}c)", flush=True)
                         wl[0] += 1 if pnl > 0 else 0; wl[1] += 1 if pnl <= 0 else 0; wl[2] += pnl
                         cd[t] = now + 900
-                        if rsn not in ("STRIKE_LOSS", "CAT_STOP"): cd[t] = now + 60
+                        if rsn not in ("STRIKE_LOSS", "CAT_STOP"): cd[t] = now + 15
                         state.pop(t, None); lbal = 0.0
 
                 for m in mkts:
@@ -350,7 +350,7 @@ def main():
                     ok_ai, rsn_ai = ai_gatekeeper(t, c, sd, ask, fv, rem_s, md, btc, obi, LOG_PATH)
                     if not ok_ai:
                         print(f"[AI VETO] {t} ({(sd or "").upper()}) @{ask}c | {rsn_ai}", flush=True)
-                        cd[t] = now + 60
+                        cd[t] = now + 15
                         continue
                     print(f"[AI APPROVE] {t} | {rsn_ai}", flush=True)
                     r = api.place_order(t, sd, "buy", q_sz, ask)
