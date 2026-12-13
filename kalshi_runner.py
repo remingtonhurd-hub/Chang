@@ -144,8 +144,9 @@ def run():
                             print(f"[FILL] {t} ({sd.upper()}) {q}x @{ep}c | S:{state[t]['fl']}c R:+{state[t]['rt']}c T:{state[t]['tp']}c", flush=True)
                             pend, last_bal_t = None, 0.0
                     state[t]["pk"] = max(state[t]["pk"], bid)
-                    if state[t]["pk"] >= state[t]["et"] + fee(state[t]["et"], 1) + fee(bid, 1) + state[t].get("rt", 3):
-                        state[t]["fl"] = max(state[t]["fl"], state[t]["pk"] - 2)
+                    min_win_px = state[t]["et"] + fee(state[t]["et"], 1) + fee(bid, 1) + 4
+                    if state[t]["pk"] >= min_win_px + 2:
+                        state[t]["fl"] = max(state[t]["fl"], min_win_px, state[t]["pk"] - 2)
                         if not state[t]["gt"]: state[t]["gt"] = now
                     spn = last_data.get(ca, {}).get("sp", 0)
                     rsn = "TARGET_WIN" if bid >= state[t].get("tp", 94) else ("RATCHET_WIN" if state[t]["gt"] and bid <= state[t]["fl"] else ("STRIKE_LOSS" if spn > 0 and state[t]["sk"] > 0 and ((sd == "yes" and spn < state[t]["sk"]) or (sd == "no" and spn > state[t]["sk"])) and bid <= state[t]["et"] - 5 else ("HARD_FLOOR" if bid <= state[t]["et"] - 6 else None)))
