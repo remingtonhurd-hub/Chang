@@ -349,10 +349,7 @@ def main():
                     print(f"[BUY] {t} ({sd.upper()}) {q_sz}x @{ask}c | FV:{fv:.1f} | RSI:{md['rsi']:.1f}", flush=True)
                     lbal = 0.0; break
 
-                if now - globals().get("_lhb", 0) >= 1.0:
-                    globals()["_lhb"] = now
                     q_str = " ".join(f"{k}:{int(mkt_data.get(k,{}).get('sp',0))}" for k in COINS if mkt_data.get(k,{}).get('sp',0)>0)
-                    print(f"[TICK {time.strftime('%H:%M:%S')}] Bal:${bal/100:.2f} | Pos:{len(pos)} | {q_str}", flush=True)
                 if now - lba >= 0.5:
                     q_str = " ".join(f"{k}:{int(mkt_data.get(k,{}).get('sp',0))}" for k in COINS if mkt_data.get(k,{}).get('sp',0)>0)
                     mv = " ".join(f"{c}:{mkt_data[c]['sp']:.4f}" if c in ("XRP", "DOGE") else f"{c}:{int(round(mkt_data[c]['sp']))}" for c in COINS)
