@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
-import api
+from client import KalshiClient
 
 BASE = Path(__file__).resolve().parent
 CFG_PATH, LOG_PATH, PARAMS_PATH = BASE / "config.json", BASE / "trades.jsonl", BASE / "strategy_params.json"
@@ -110,20 +110,20 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi):
 
 def run():
     cfg = json.loads(CFG_PATH.read_text()) if CFG_PATH.exists() else {}
-    api.KalshiClient(cfg["api_key_id"], cfg["private_key_path"])
+    cli = KalshiClient(cfg["api_key_id"], cfg["private_key_path"])
     cd, fills = load_state()
     state, pend, mkt_map, last_data = {}, None, {}, {}
     sp_hist = {c: deque(maxlen=30) for c in COINS}
     last_mkt_t = last_bal_t = 0
-    bal = api.get_balance_cents()
+    bal = cli.get_balance_cents()
     print("[RUNNER CLEAR] Unified Clean Engine | High-Conviction + Per-Trade Gemini Exits", flush=True)
     with ThreadPoolExecutor(max_workers=10) as pool:
         while True:
             try:
                 now = time.time()
-                if now - last_bal_t > 2.5: bal, last_bal_t = api.get_balance_cents(), now
-                if now - last_mkt_t > 8 or not mkt_map: mkt_map, last_mkt_t = api.get_markets(COINS, last_mkt_data=mkt_map), now
-                pos = [p for p in api.get_positions() if abs(float(p.get("position_fp") or p.get("position") or 0)) >= 1.0]
+                if now - last_bal_t > 2.5: bal, last_bal_t = cli.get_balance_cents(), now
+                if now - last_mkt_t > 8 or not mkt_map: mkt_map = {m["ticker"]: m for c in COINS for m in cli.get_open_markets(f"KX{c}15M")}; last_mkt_t = now
+                pos = [p for p in cli.get_positions() if abs(float(p.get("position_fp") or p.get("position") or 0)) >= 1.0]
                 act = set()
                 for p in pos:
                     t = p.get("ticker")
@@ -131,7 +131,7 @@ def run():
                     act.add(t)
                     rq = float(p.get("position_fp") or p.get("position") or 0)
                     q, sd = int(round(abs(rq))), ("yes" if rq > 0 else "no")
-                    yb, ya, nb, na, _ = cta(api.get_orderbook(t))
+                    yb, ya, nb, na, _ = cta(cli.get_orderbook(t))
                     bid = yb if sd == "yes" else nb
                     if bid <= 0: continue
                     ca = next((c for c in COINS if t.upper().startswith(f"KX{c}")), t.split("-")[0])
@@ -152,7 +152,7 @@ def run():
                     if rsn == "HARD_FLOOR" and state[t]["et"] >= 74 and spn > 0 and state[t]["sk"] > 0 and ((sd == "yes" and spn > state[t]["sk"]) or (sd == "no" and spn < state[t]["sk"])): rsn = None
                     if rsn:
                         pnl = (bid - state[t]["et"]) * q - fee(state[t]["et"], q) - fee(bid, q)
-                        api.place_order(t, "sell", q, bid if rsn in ("TARGET_WIN", "RATCHET_WIN") else max(1, bid - 1), side=sd)
+                        cli.place_order(t, sd, "sell", q, bid if rsn in ("TARGET_WIN", "RATCHET_WIN") else max(1, bid - 1))
                         open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "EXIT", "ticker": t, "reason": rsn, "side": sd, "qty": q, "entry": state[t]["et"], "exit": bid, "pnl": pnl}) + "\n")
                         print(f"[EXIT] {t} ({rsn}) | {state[t]['et']}c->{bid}c | PnL:{pnl:+.1f}c", flush=True)
                         if pnl < 0 or rsn in ("STRIKE_LOSS", "HARD_FLOOR"): cd[t] = now + 15
@@ -160,7 +160,7 @@ def run():
                 for k in list(state):
                     if k not in act: state.pop(k, None)
                 if pend and now - pend["ts"] > 12.0:
-                    try: api.cancel_order(pend["id"])
+                    try: cli.cancel_order(pend["id"])
                     except Exception: pass
                     pend = None
                 last_data = get_market_data(COINS, last_data, pool)
@@ -180,7 +180,7 @@ def run():
                     if not mkts: continue
                     m = mkts[0]; t, sk, rs = m.get("ticker"), float(m.get("floor_strike") or 0), rem_sec(m)
                     if sk <= 0 or t in state or cd.get(t, 0) > now: continue
-                    yb, ya, nb, na, obi = cta(api.get_orderbook(t))
+                    yb, ya, nb, na, obi = cta(cli.get_orderbook(t))
                     for sd, bid, ask in (("yes", yb, ya), ("no", nb, na)):
                         if ask <= 0 or ask >= 95: continue
                         st = "LATE_LOCK" if (rs <= 120 and 82 <= ask <= 91) else ("MICRO_SCALP" if (120 < rs <= 360 and 35 <= ask <= 65) else ("RUNNER" if (rs > 360 and 30 <= ask <= 62) else ""))
@@ -206,7 +206,7 @@ def run():
                             cd[t] = now + 15
                         else:
                             print(f"[AI APPROVE] {t} | {rsn_ai}", flush=True)
-                            res = api.place_order(t, "buy", 1, ask, side=sd)
+                            res = cli.place_order(t, sd, "buy", 1, ask)
                             oid = res.get("order", {}).get("order_id") or res.get("order_id")
                             if oid:
                                 pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": st, "px": ask, "q": 1, "ts": now, "ai_cfg": ai_cfg}
