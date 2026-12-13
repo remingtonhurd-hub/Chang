@@ -186,22 +186,23 @@ def run():
                             spread = ask - bid
                             if spread > 4: continue
                             entry_px = (bid + 1) if spread >= 2 else ask
+                            if entry_px + fee(entry_px, 1) + 1 > bal: continue
                             is_maker = entry_px < ask
-                            st = "LATE_LOCK" if (rs <= 150 and 78 <= entry_px <= 92) else ("MAKER_SCALP" if is_maker and 25 <= entry_px <= 78 else ("MOMENTUM" if 25 <= entry_px <= 78 else ""))
+                            st = "LATE_LOCK" if (rs <= 150 and 78 <= entry_px <= 92) else ("MAKER_SCALP" if is_maker and 20 <= entry_px <= 78 else ("MOMENTUM" if 20 <= entry_px <= 78 else ""))
                             if not st or not md.get("agree"): continue
                             z = ((sp - sk) / (sp * vp / 100.0 + 1e-6)) * (1 if sd == "yes" else -1)
                             fv = 100.0 * 0.5 * (1.0 + math.erf(z / math.sqrt(2.0 * (rs / dur + 0.01))))
                             ed = fv - entry_px
-                            if ed < (1.4 if is_maker else 2.2): continue
+                            if ed < (1.2 if is_maker else 2.0): continue
                             if entry_px < 75:
                                 tok = (sd == "yes" and md.get("e9", 0) >= md.get("e21", 0) and md.get("rsi", 50) >= 50) or (sd == "no" and md.get("e9", 0) <= md.get("e21", 0) and md.get("rsi", 50) <= 50)
                                 if not tok: continue
-                            score = ed + (1.0 if is_maker else 0.0)
+                            score = ed + (1.5 if is_maker else 0.0)
                             if best is None or score > best[0]: best = (score, ed, t, c, sd, sk, entry_px, fv, rs, st, obi, md, is_maker)
                 if best and not pend and len(pos) < 2:
                     score, ed, t, c, sd, sk, entry_px, fv, rs, st, obi, md, is_maker = best
                     q_sz = max(1, min(3, int((bal * 0.45) // (entry_px + 2))))
-                    if bal >= (entry_px + 2) * q_sz:
+                    if bal >= (entry_px + fee(entry_px, 1) + 1) * q_sz:
                         ai_cfg = {"stop": 5, "ratchet": 2 if is_maker else 3, "target": min(96, entry_px + 5) if is_maker else 94}
                         res = cli.place_order(t, sd, "buy", q_sz, entry_px)
                         oid = res.get("order", {}).get("order_id") or res.get("order_id")
