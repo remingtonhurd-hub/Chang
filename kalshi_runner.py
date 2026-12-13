@@ -316,8 +316,8 @@ def main():
                         if sd == "yes" and (btc["e9"] < btc["e21"] or btc["sp"] < btc.get("prev_sp", btc["sp"])): continue
                         if sd == "no" and (btc["e9"] > btc["e21"] or btc["sp"] > btc.get("prev_sp", btc["sp"])): continue
                     
-                    if sd == "yes" and not (md["e9"] > md["e21"] and 50 <= md["rsi"] <= 78): continue
-                    if sd == "no" and not (md["e9"] < md["e21"] and 22 <= md["rsi"] <= 50): continue
+                    if sd == "yes" and not (md["e9"] > md["e21"] and 42 <= md["rsi"] <= 85): continue
+                    if sd == "no" and not (md["e9"] < md["e21"] and 15 <= md["rsi"] <= 58): continue
 
                     # Fair Value Mispricing
                     vol_pct = (max(sp_hist[c]) - min(sp_hist[c]))/sp * 100.0 if len(sp_hist[c]) >= 4 else 0.15
@@ -335,7 +335,7 @@ def main():
                     p_base = 0.15 + 0.20 * (min(1.0, abs(obi) + abs(z)/3.0))
                     max_q = max(1, int((bal - 5) // (ask + 6)))
                     alloc = bal * p_base * perf_weights.get(c, 1.0); cost = ask + 6; q_sz = max(1, min(max_q, int(alloc // cost)))
-                    if bal < (ask + 6) * q_sz + 5 or len(pos) >= 2: continue
+                    if bal < (ask + 6) * q_sz + 5 or len(pos) >= 3: continue
              
                     hl=list(sp_hist[c])[-8:]; md["vel"]=((hl[-1]-hl[0])/hl[0]*100.0) if len(hl)>=2 and hl[0]>0 else 0.0
                     md["chart"]="->".join(str(round(x,4)) for x in list(sp_hist[c])[-8:])
