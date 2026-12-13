@@ -243,7 +243,7 @@ def main():
                         fills.append((t, sd, px))
                         with open(LOG_PATH, "a") as f:
                             f.write(json.dumps({"ts": now, "event": "FILL", "ticker": t, "side": sd, "qty": pq, "entry": px, "mode": st["mode"]}) + "\n")
-                        print(f"[FILL][{st['mode']}] {t} ({sd.upper()}) {pq}x @{px}c", flush=True)
+                        print(f"[FILL][{st['mode']}] {t} ({(sd or "").upper()}) {pq}x @{px}c", flush=True)
                         pend, lbal = None, 0.0
                     elif now - pend["ts"] > 4:
                         try: api.cancel_order(pend["id"])
@@ -336,9 +336,10 @@ def main():
                 md["sk_pct"]=((sp-sk)/sk*100.0) if sk>0 else 0.0
                 ema_gap = abs(md.get("e9", 0) - md.get("e21", 0)) / md.get("e21", 1) * 100.0 if md.get("e21", 0) > 0 else 0.0
                 md["regime"] = "QUIET" if vol_pct < 0.08 else ("TRENDING" if ema_gap >= 0.12 else "CHOPPY")
+                if ask < 42 or fv - ask < (3.5 if c == "BTC" else 1.8): continue
                 ok_ai, rsn_ai = ai_gatekeeper(t, c, sd, ask, fv, rem_s, md, btc, obi, LOG_PATH)
                 if not ok_ai:
-                    print(f"[AI VETO] {t} ({sd.upper()}) @{ask}c | {rsn_ai}", flush=True)
+                    print(f"[AI VETO] {t} ({(sd or "").upper()}) @{ask}c | {rsn_ai}", flush=True)
                     cd[t] = now + 60
                     continue
                 print(f"[AI APPROVE] {t} | {rsn_ai}", flush=True)
@@ -346,7 +347,7 @@ def main():
                 oid = r.get("order", {}).get("order_id") or r.get("order_id") or r.get("id")
                 if oid:
                     pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": md.get("strat", "RUNNER"), "px": ask, "q": q_sz, "ts": now}
-                    print(f"[BUY] {t} ({sd.upper()}) {q_sz}x @{ask}c | FV:{fv:.1f} | RSI:{md['rsi']:.1f}", flush=True)
+                    print(f"[BUY] {t} ({(sd or "").upper()}) {q_sz}x @{ask}c | FV:{fv:.1f} | RSI:{md['rsi']:.1f}", flush=True)
                     lbal = 0.0; break
 
                     q_str = " ".join(f"{k}:{int(mkt_data.get(k,{}).get('sp',0))}" for k in COINS if mkt_data.get(k,{}).get('sp',0)>0)
