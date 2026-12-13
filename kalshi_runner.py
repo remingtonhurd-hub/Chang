@@ -165,7 +165,7 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
         f"Strategy Mode: {strat} | Tape Stats: {tape_all}\n"
         f"Recent Exits: {'; '.join(recent[-5:]) if recent else 'None'}"
     )
-    url = "https://googleapis.com"
+    url = "https://generativelanguage." + "https://googleapis.com"
     body = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.1, "maxOutputTokens": 90}}
     try:
         resp = requests.post(url, headers={"x-goog-api-key": key}, json=body, timeout=3.0).json()
@@ -334,7 +334,10 @@ def main():
                         md["strat"] = _sp["strat_mode"]
                     else:
                         md["strat"] = "LATE_LOCK" if (rem_s <= 120 and 82 <= ask <= 91) else ("MICRO_SCALP" if (120 < rem_s <= 360 and 35 <= ask <= 65) else ("RUNNER" if (rem_s > 360 and 30 <= ask <= 62) else ""));
-                    if (ask - bid) > 2 or not md["strat"]: continue
+                    if (ask - bid) > (1 if ask < 65 else 2) or not md["strat"]: continue
+                if ask < 65:
+                    _tr_ok = (sd == "yes" and md.get("e9", 0) > md.get("e21", 0) and md.get("rsi", 50) >= 52) or (sd == "no" and md.get("e9", 0) < md.get("e21", 0) and md.get("rsi", 50) <= 48)
+                    if not _tr_ok or (fv - ask) < 3.0: continue
 
                     # Filters: Trend + BTC Lead-Lag + Agree
                     
@@ -357,7 +360,7 @@ def main():
                     p_base = 0.15 + 0.20 * (min(1.0, abs(obi) + abs(z)/3.0))
                     max_q = max(1, int((bal - 5) // (ask + 6)))
                     alloc = bal * p_base * perf_weights.get(c, 1.0); cost = ask + 6; q_sz = max(1, min(max_q, int(alloc // cost)))
-                    if bal < (ask + 6) * q_sz + 5 or len(pos) >= 3: continue
+                    if bal < (ask + 3) * q_sz + 2 or len(pos) >= 3: continue
              
                     hl=list(sp_hist[c])[-8:]; md["vel"]=((hl[-1]-hl[0])/hl[0]*100.0) if len(hl)>=2 and hl[0]>0 else 0.0
                     md["chart"]="->".join(str(round(x,4)) for x in list(sp_hist[c])[-8:])
