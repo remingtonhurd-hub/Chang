@@ -288,6 +288,7 @@ def main():
                         if rsn not in ("STRIKE_LOSS", "CAT_STOP"): cd[t] = now + 15
                         state.pop(t, None); lbal = 0.0
 
+                _best_cand = None
                 for m in mkts:
                     ask = 0; z = 0.0; fv = 0.0
                     if pend: break
@@ -320,6 +321,8 @@ def main():
                     sp_hist[c].append(sp)
                     z = (sp - sk) / (sp * vol_pct / 100.0 + 1e-6) * (1 if sd == "yes" else -1)
                     fv = 100.0 * 0.5 * (1 + math.erf(z / math.sqrt(2 * (rem_s / 900.0 + 0.01))))
+                    _ed = fv - ask
+                    if ask > 0 and (_best_cand is None or _ed > _best_cand[0]): _best_cand = (_ed, t, sd, ask, fv, rem_s)
                     _sp = json.loads(open("strategy_params.json").read()) if os.path.exists("strategy_params.json") else {}
 
                     # R/R Gate
@@ -379,6 +382,10 @@ def main():
                         _cp["stop_cents"] = 6
                         open("strategy_params.json", "w").write(json.dumps(_cp, indent=2) + "\n")
                     except Exception: pass
+                if _best_cand and now - globals().get("_ltop", 0) >= 10.0:
+                    globals()["_ltop"] = now
+                    _be, _bt, _bsd, _ba, _bfv, _brem = _best_cand
+                    print(f"[TOP] {_bt} ({(_bsd or '').upper()}) Ask:{_ba}c FV:{_bfv:.1f}c Edge:{_be:+.1f}c | Rem:{int(_brem)}s", flush=True)
                 if now - lba >= 0.5:
                     q_str = " ".join(f"{k}:{int(mkt_data.get(k,{}).get('sp',0))}" for k in COINS if mkt_data.get(k,{}).get('sp',0)>0)
                     mv = " ".join(f"{c}:{mkt_data[c]['sp']:.4f}" if c in ("XRP", "DOGE") else f"{c}:{int(round(mkt_data[c]['sp']))}" for c in COINS)
