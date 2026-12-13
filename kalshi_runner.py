@@ -173,7 +173,7 @@ def run():
                         open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "EXIT", "ticker": t, "reason": rsn, "card": state[t].get("card", "AUTO"), "side": sd, "qty": q, "entry": state[t]["et"], "exit": bid, "pnl": pnl}) + "\n")
                         print(f"[EXIT] {t} ({rsn}) | {state[t]['et']}c->{bid}c | PnL:{pnl:+.1f}c", flush=True)
                         if pnl < 0 or rsn in ("STRIKE_LOSS", "HARD_FLOOR"): cd[t] = now + 15
-                        state.pop(t, None); last_bal_t = 0.0
+                        state.pop(t, None); fills.pop(t, None); last_bal_t = 0.0
                 for k in list(state):
                     if k not in act: state.pop(k, None)
                 if pend and now - pend["ts"] > 12.0:
@@ -201,7 +201,7 @@ def run():
                     for sd, bid, ask in (("yes", yb, ya), ("no", nb, na)):
                         if ask < 18 or ask > 78 or bid < 15 or (ask - bid) > 4: continue
                         if not md.get("agree"): continue
-                        if t in state and (state[t]["sd"] != sd or bid < state[t]["et"] + 4): continue
+                        if t in state and (state[t]["sd"] != sd or state[t]["et"] < 65 or bid < state[t]["et"] + 5): continue
                         entry_px = (bid + 1) if (ask - bid) >= 2 else ask
                         is_maker = entry_px < ask
                         z = ((sp - sk) / (sp * vp / 100.0 + 1e-6)) * (1 if sd == "yes" else -1)
