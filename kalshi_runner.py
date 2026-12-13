@@ -270,7 +270,7 @@ def main():
                     yb, ya, nb, na, _ = qts(obs.get(t, {})); bid = yb if sd == "yes" else nb
                     if bid <= 0: continue
                     coin_a = next((x for x in COINS if x in t.upper()), t.split("-")[0])
-                    state.setdefault(t, {"c": coin_a, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": "RUNNER", "et": bid, "q": q, "pk": bid, "fl": bid - 11, "gt": None})
+                    state.setdefault(t, {"c": coin_a, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": "RUNNER", "et": bid, "q": q, "pk": bid, "fl": bid - (json.loads(open("strategy_params.json").read()).get("stop_cents", 9) if os.path.exists("strategy_params.json") else 9), "gt": None})
 
                     state[t]["pk"] = max(state[t]["pk"], bid); gn = state[t]["pk"] - state[t]["et"]
                     need_c = fee(state[t]["et"], 1) + fee(bid, 1) + 2
@@ -302,7 +302,11 @@ def main():
                     sd = "yes" if obi >= 0.08 else ("no" if obi <= -0.08 else None)
                     if not sd: continue
                     bid, ask = (yb, ya) if sd == "yes" else (nb, na)
-                    md["strat"] = "LATE_LOCK" if (rem_s <= 120 and 82 <= ask <= 91) else ("MICRO_SCALP" if (120 < rem_s <= 360 and 35 <= ask <= 65) else ("RUNNER" if (rem_s > 360 and 30 <= ask <= 62) else ""));
+                    _sp_m = json.loads(open("strategy_params.json").read()) if os.path.exists("strategy_params.json") else {}
+                    if _sp_m.get("strat_mode", "AUTO") != "AUTO":
+                        md["strat"] = _sp_m["strat_mode"]
+                    else:
+                        md["strat"] = "LATE_LOCK" if (rem_s <= 120 and 82 <= ask <= 91) else ("MICRO_SCALP" if (120 < rem_s <= 360 and 35 <= ask <= 65) else ("RUNNER" if (rem_s > 360 and 30 <= ask <= 62) else ""));
                     if (ask - bid) > 2 or not md["strat"]: continue
 
                     # Filters: Trend + BTC Lead-Lag + Agree
@@ -324,7 +328,8 @@ def main():
 
                     # R/R Gate
                     rt_fee = fee(ask, 1) + fee(max(1, ask-10), 1)
-                    if (97 - ask - rt_fee) / (10 + rt_fee) < 0.70: continue
+                    _sp_rr = json.loads(open("strategy_params.json").read()) if os.path.exists("strategy_params.json") else {}
+                    if (97 - ask - rt_fee) / (10 + rt_fee) < _sp_rr.get("rr_min", 0.45): continue
 
                     # Dynamic Sizing
                     p_base = 0.15 + 0.20 * (min(1.0, abs(obi) + abs(z)/3.0))
