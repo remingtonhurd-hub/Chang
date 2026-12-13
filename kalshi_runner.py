@@ -343,6 +343,7 @@ def main():
                 if c not in _sp.get("active_coins", COINS): continue
                 if ask < _sp.get("min_ask", 38) or ask > _sp.get("max_ask", 82): continue
                 if fv - ask < (_sp.get("btc_edge", 2.0) if c == "BTC" else _sp.get("alt_edge", 0.8)): continue
+                if sd not in ("yes", "no"): continue
                 ok_ai, rsn_ai = ai_gatekeeper(t, c, sd, ask, fv, rem_s, md, btc, obi, LOG_PATH)
                 if not ok_ai:
                     print(f"[AI VETO] {t} ({(sd or "").upper()}) @{ask}c | {rsn_ai}", flush=True)
