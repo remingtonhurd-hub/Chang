@@ -321,30 +321,30 @@ def main():
                     fv = 100.0 * 0.5 * (1 + math.erf(z / math.sqrt(2 * (rem_s / 900.0 + 0.01))))
                 if ask < 42 or fv - ask < (3.5 if c == "BTC" else 1.8): continue
 
-                # R/R Gate
-                rt_fee = fee(ask, 1) + fee(max(1, ask-10), 1)
-                if (97 - ask - rt_fee) / (10 + rt_fee) < 0.70: continue
+                    # R/R Gate
+                    rt_fee = fee(ask, 1) + fee(max(1, ask-10), 1)
+                    if (97 - ask - rt_fee) / (10 + rt_fee) < 0.70: continue
 
-                # Dynamic Sizing
-                p_base = 0.15 + 0.20 * (min(1.0, abs(obi) + abs(z)/3.0))
-                max_q = max(1, int((bal - 30) // (ask + 6)))
-            alloc = bal * p_base * perf_weights.get(c, 1.0); cost = ask + 6; q_sz = max(1, min(max_q, int(alloc // cost)))
-                if bal < (ask + 6) * q_sz + 30 or len(pos) >= 2: continue
+                    # Dynamic Sizing
+                    p_base = 0.15 + 0.20 * (min(1.0, abs(obi) + abs(z)/3.0))
+                    max_q = max(1, int((bal - 30) // (ask + 6)))
+                alloc = bal * p_base * perf_weights.get(c, 1.0); cost = ask + 6; q_sz = max(1, min(max_q, int(alloc // cost)))
+                    if bal < (ask + 6) * q_sz + 30 or len(pos) >= 2: continue
                 
-                hl=list(sp_hist[c])[-8:]; md["vel"]=((hl[-1]-hl[0])/hl[0]*100.0) if len(hl)>=2 and hl[0]>0 else 0.0
-                md["chart"]="->".join(str(round(x,4)) for x in list(sp_hist[c])[-8:])
-                md["sk_pct"]=((sp-sk)/sk*100.0) if sk>0 else 0.0
-                ema_gap = abs(md.get("e9", 0) - md.get("e21", 0)) / md.get("e21", 1) * 100.0 if md.get("e21", 0) > 0 else 0.0
-                md["regime"] = "QUIET" if vol_pct < 0.08 else ("TRENDING" if ema_gap >= 0.12 else "CHOPPY")
-                ok_ai, rsn_ai = ai_gatekeeper(t, c, sd, ask, fv, rem_s, md, btc, obi, LOG_PATH)
-                if not ok_ai:
+                    hl=list(sp_hist[c])[-8:]; md["vel"]=((hl[-1]-hl[0])/hl[0]*100.0) if len(hl)>=2 and hl[0]>0 else 0.0
+                    md["chart"]="->".join(str(round(x,4)) for x in list(sp_hist[c])[-8:])
+                    md["sk_pct"]=((sp-sk)/sk*100.0) if sk>0 else 0.0
+                    ema_gap = abs(md.get("e9", 0) - md.get("e21", 0)) / md.get("e21", 1) * 100.0 if md.get("e21", 0) > 0 else 0.0
+                    md["regime"] = "QUIET" if vol_pct < 0.08 else ("TRENDING" if ema_gap >= 0.12 else "CHOPPY")
+                    ok_ai, rsn_ai = ai_gatekeeper(t, c, sd, ask, fv, rem_s, md, btc, obi, LOG_PATH)
+                    if not ok_ai:
                     print(f"[AI VETO] {t} ({sd.upper()}) @{ask}c | {rsn_ai}", flush=True)
                     cd[t] = now + 60
                     continue
-                print(f"[AI APPROVE] {t} | {rsn_ai}", flush=True)
-                r = api.place_order(t, sd, "buy", q_sz, ask)
-                oid = r.get("order", {}).get("order_id") or r.get("order_id") or r.get("id")
-                if oid:
+                    print(f"[AI APPROVE] {t} | {rsn_ai}", flush=True)
+                    r = api.place_order(t, sd, "buy", q_sz, ask)
+                    oid = r.get("order", {}).get("order_id") or r.get("order_id") or r.get("id")
+                    if oid:
                     pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": md.get("strat", "RUNNER"), "px": ask, "q": q_sz, "ts": now}
                     print(f"[BUY] {t} ({sd.upper()}) {q_sz}x @{ask}c | FV:{fv:.1f} | RSI:{md['rsi']:.1f}", flush=True)
                     lbal = 0.0; break
