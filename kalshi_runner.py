@@ -278,6 +278,8 @@ def main():
                     m_mode = (state.get(t) or {}).get("mode", "RUNNER"); rsn = ("SCALP_WIN" if (m_mode == "MICRO_SCALP" and bid >= state[t]["et"] + 4) else "SCALP_STOP" if (m_mode == "MICRO_SCALP" and bid <= state[t]["et"] - 3) else "TARGET_97C" if bid >= 97 else "RATCHET_WIN" if state[t]["gt"] and bid <= state[t]["fl"] else "STRIKE_LOSS" if (sp_now > 0 and state[t]["sk"] > 0 and ((sd == "yes" and sp_now < state[t]["sk"]) or (sd == "no" and sp_now > state[t]["sk"])) and bid <= state[t]["et"] - 5) else "HARD_FLOOR" if bid <= state[t]["et"] - 6 else "TIME_OUT" if (rem_s <= 45 and not safe_win) else None)
                     _on_win_side = (sd == "yes" and sp_now > state[t]["sk"]) or (sd == "no" and sp_now < state[t]["sk"])
                     if rsn == "HARD_FLOOR" and state[t]["et"] >= 74 and _on_win_side: rsn = None
+                    _on_win_side = (sd == "yes" and sp_now > state[t]["sk"]) or (sd == "no" and sp_now < state[t]["sk"])
+                    if rsn == "HARD_FLOOR" and state[t]["et"] >= 74 and _on_win_side: rsn = None
                     if rsn:
                         pnl = (bid - state[t]["et"]) * q - (fee(state[t]["et"], q) + fee(bid, q))
                         sell_px = bid if rsn in ("TARGET_97C", "RATCHET_WIN") else max(1, bid - 1)
@@ -323,7 +325,7 @@ def main():
                     if sd == "no" and not (15 <= md["rsi"] <= 60): continue
 
                     # Fair Value Mispricing
-                    vol_pct = (max(sp_hist[c]) - min(sp_hist[c]))/sp * 100.0 if len(sp_hist[c]) >= 4 else 0.15
+                    vol_pct = max(0.12, (max(sp_hist[c]) - min(sp_hist[c])) / sp * 100.0 if len(sp_hist[c]) >= 4 else 0.15)
                     sp_hist[c].append(sp)
                     z = (sp - sk) / (sp * vol_pct / 100.0 + 1e-6) * (1 if sd == "yes" else -1)
                     fv = 100.0 * 0.5 * (1 + math.erf(z / math.sqrt(2 * (rem_s / 900.0 + 0.01))))
