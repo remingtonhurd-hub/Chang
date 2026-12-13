@@ -164,7 +164,7 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
         f"Market Regime: {regime} | Strategy Mode: {strat} | Full Tape: {tape_all}\n"
         f"Regime Playbook: TRENDING=ride momentum breakouts; CHOPPY=veto ask>56c chases, favor <=52c bounces; QUIET=veto 44c-56c coin-flips, favor >=78c strike locks.\n"
         f"Recent Exits: {' '.join(recent[-5:]) if recent else 'None'}\n"
-        f"Rules: High-precision Kalshi 15m scalper across 15c-90c. APPROVE by default since math filters already passed. ONLY VETO if: (1) ask > 68c with time left < 240s, OR (2) YES while Vel < -0.04%, OR (3) NO while Vel > +0.04%. Ignore past losing streaks. "
+        f"Rules: Strict Kalshi 15m scalper. VETO if: (1) ask < 42c, OR (2) ask > 68c with time left < 240s, OR (3) YES while Vel < -0.03%, OR (4) NO while Vel > +0.03%, OR (5) BTC without EMA gap >= 0.10%. "
         f"(1) YES needs EMA9 > EMA21 by >=0.08% & RSI 50-76; NO needs EMA9 < EMA21 by >=0.08% & RSI 24-50, matching BTC trend. "
         f"(2) Price-tier check: If ask < 40c (underdog), VETO unless strong momentum & OBI >= 0.08; "
         f"if ask > 77c (high-prob lock), VETO unless time left <= 540s so reversal risk is low. "
@@ -275,8 +275,8 @@ def main():
 
                     st["pk"] = max(st["pk"], bid); gn = st["pk"] - st["et"]
                     need_c = fee(st["et"], 1) + fee(bid, 1) + 2
-                    st["gt"] = st.get("gt") or (now if gn >= need_c + 9 else None)
-                    if st["gt"]: st["fl"] = max(st["fl"], st["et"] + need_c + 2, st["pk"] - 4)
+                st["gt"] = st.get("gt") or (now if gn >= need_c + 3 else None)
+                if st["gt"]: st["fl"] = max(st["fl"], st["et"] + need_c + 1, st["pk"] - 2)
                     sp_now = mkt_data.get(st["c"], {}).get("sp", 0)
                     safe_win = rem_s <= 75 and bid >= 88 and sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now >= st["sk"] * 1.0015) or (sd == "no" and sp_now <= st["sk"] * 0.9985))
                     
@@ -319,7 +319,7 @@ def main():
                     sp_hist[c].append(sp)
                     z = (sp - sk) / (sp * vol_pct / 100.0 + 1e-6) * (1 if sd == "yes" else -1)
                     fv = 100.0 * 0.5 * (1 + math.erf(z / math.sqrt(2 * (rem_s / 900.0 + 0.01))))
-                    if fv - ask < (1.8 if c == "BTC" else 0.5): continue
+                if ask < 42 or fv - ask < (3.5 if c == "BTC" else 1.8): continue
 
                     # R/R Gate
                     rt_fee = fee(ask, 1) + fee(max(1, ask-10), 1)
@@ -328,7 +328,7 @@ def main():
                     # Dynamic Sizing
                     p_base = 0.15 + 0.20 * (min(1.0, abs(obi) + abs(z)/3.0))
                     max_q = max(1, int((bal - 30) // (ask + 6)))
-                    q_sz = max(1, min(15, max_q, int((bal * p_base * perf_weights.get(c, 1.0)) // (ask + 6))))
+                q_sz = max(1, min(max_q, int((bal * p_base * perf_weights.get(c, 1.0)) // (ask + 6))))
                     if bal < (ask + 6) * q_sz + 30 or len(pos) >= 2: continue
                     
                     hl=list(sp_hist[c])[-8:]; md["vel"]=((hl[-1]-hl[0])/hl[0]*100.0) if len(hl)>=2 and hl[0]>0 else 0.0
