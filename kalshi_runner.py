@@ -361,7 +361,7 @@ def main():
                     globals()["_lscan"] = now
                     _sp_s = json.loads(open("strategy_params.json").read()) if os.path.exists("strategy_params.json") else {}
                     _pxs = " ".join(f"{k}:{int(mkt_data.get(k,{}).get('sp',0))}" for k in COINS if mkt_data.get(k,{}).get('sp',0)>0)
-                    print(f"[SCAN] Bal:\${bal/100:.2f} | Pos:{len(pos)} | Ask>={_sp_s.get('min_ask',38)}c Edge:{_sp_s.get('btc_edge',2.0)}/{_sp_s.get('alt_edge',0.8)} | {_pxs}", flush=True)
+                    print(f"[SCAN] Bal:${bal/100:.2f} | Pos:{len(pos)} | Ask>={_sp_s.get('min_ask',38)}c Edge:{_sp_s.get('btc_edge',2.0)}/{_sp_s.get('alt_edge',0.8)} | {_pxs}", flush=True)
                 if now - lba >= 0.5:
                     q_str = " ".join(f"{k}:{int(mkt_data.get(k,{}).get('sp',0))}" for k in COINS if mkt_data.get(k,{}).get('sp',0)>0)
                     mv = " ".join(f"{c}:{mkt_data[c]['sp']:.4f}" if c in ("XRP", "DOGE") else f"{c}:{int(round(mkt_data[c]['sp']))}" for c in COINS)
