@@ -1,3 +1,4 @@
+from strategy_ai import ask_gemini
 import os, sys, json, time, math, re, traceback, requests
 from concurrent.futures import ThreadPoolExecutor
 from collections import deque
@@ -224,7 +225,7 @@ def run():
                     print(f"[TOP] {t} ({sd.upper()}) Ask:{ask}c FV:{fv:.1f}c Edge:{ed:+.1f}c | Rem:{int(rs)}s", flush=True)
                     if bal >= ask + fee(ask, 1) + 2:
                         md["strat"] = st
-                        ok_ai, rsn_ai, ai_cfg = ai_gatekeeper(t, c, sd, ask, fv, rs, md, btc, obi)
+                        ok_ai, rsn_ai, ai_cfg = ask_gemini(t, c, sd, ask, fv, rs, md, btc, obi, str(LOG_PATH))
                         if not ok_ai:
                             print(f"[AI VETO] {t} ({sd.upper()}) @{ask}c | {rsn_ai}", flush=True)
                             cd[t] = now + 15
