@@ -68,8 +68,9 @@ def run():
                             pend, last_bal_t = None, 0.0
 
                     state[t]["pk"] = max(state[t]["pk"], bid)
-                    if state[t]["pk"] >= state[t]["et"] + 2:
-                        state[t]["fl"] = max(state[t]["fl"], state[t]["et"] + 1)
+                    be_px = state[t]["et"] + fee(state[t]["et"], 1) + fee(bid, 1) + 2
+                    if state[t]["pk"] >= be_px + 1:
+                        state[t]["fl"] = max(state[t]["fl"], be_px)
                         if not state[t]["gt"]: state[t]["gt"] = now
                     if state[t]["pk"] >= state[t]["et"] + fee(state[t]["et"], 1) + fee(bid, 1) + state[t]["rt"]:
                         state[t]["fl"] = max(state[t]["fl"], state[t]["pk"] - 1)
