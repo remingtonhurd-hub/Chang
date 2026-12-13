@@ -321,7 +321,6 @@ def main():
                     z = (sp - sk) / (sp * vol_pct / 100.0 + 1e-6) * (1 if sd == "yes" else -1)
                     fv = 100.0 * 0.5 * (1 + math.erf(z / math.sqrt(2 * (rem_s / 900.0 + 0.01))))
                     _sp = json.loads(open("strategy_params.json").read()) if os.path.exists("strategy_params.json") else {}
-                    if c not in _sp.get("active_coins", COINS): continue
 
                     # R/R Gate
                     rt_fee = fee(ask, 1) + fee(max(1, ask-10), 1)
@@ -329,9 +328,9 @@ def main():
 
                     # Dynamic Sizing
                     p_base = 0.15 + 0.20 * (min(1.0, abs(obi) + abs(z)/3.0))
-                    max_q = max(1, int((bal - 30) // (ask + 6)))
+                    max_q = max(1, int((bal - 5) // (ask + 6)))
                     alloc = bal * p_base * perf_weights.get(c, 1.0); cost = ask + 6; q_sz = max(1, min(max_q, int(alloc // cost)))
-                    if bal < (ask + 6) * q_sz + 30 or len(pos) >= 2: continue
+                    if bal < (ask + 6) * q_sz + 5 or len(pos) >= 2: continue
              
                     hl=list(sp_hist[c])[-8:]; md["vel"]=((hl[-1]-hl[0])/hl[0]*100.0) if len(hl)>=2 and hl[0]>0 else 0.0
                     md["chart"]="->".join(str(round(x,4)) for x in list(sp_hist[c])[-8:])
