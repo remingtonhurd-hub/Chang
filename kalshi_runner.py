@@ -148,10 +148,10 @@ def run():
                             if best is None or score > best[0]:
                                 best = (score, ed, t, c, sd, sk, entry_px, fv, rs, obi, md, is_maker)
 
-                if best and not pend and len(pos) < 2:
+                if best and not pend:
                     score, ed, t, c, sd, sk, entry_px, fv, rs, obi, md, is_maker = best
-                    q_sz = 1 if bal < 250 else max(1, min(3, int((bal * 0.35) // (entry_px + 2))))
-                    if bal >= (entry_px + fee(entry_px, 1) + 1) * q_sz:
+                    unit_c = entry_px + fee(entry_px, 1) + 1; q_sz = int((bal * 0.33) // unit_c)
+                    if q_sz >= 1 and bal >= unit_c * q_sz:
                         ok_ai, rsn_ai, ai_cfg = ask_gemini(t, c, sd, entry_px, fv, rs, md, btc, obi, str(LOG_PATH))
                         if not ok_ai:
                             print(f"[AI VETO] {t} ({sd.upper()}) @{entry_px}c | {rsn_ai}", flush=True)
