@@ -1,5 +1,5 @@
-Updated: Sun Dec 13 09:54:34 2026
-Proc: RUNNING | Exits: 287 (W:127/L:160) | Net: -514.0c
+Updated: Sun Dec 13 09:54:54 2026
+Proc: DOWN | Exits: 287 (W:127/L:160) | Net: -514.0c
 
 === RECENT EXITS ===
 RUNNER | STRIKE_LOSS | KXSOL15M-26DEC130900-00 | 39c->34c (-9.0c)

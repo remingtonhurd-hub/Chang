@@ -307,9 +307,9 @@ def main():
                     sd = "yes" if (_ed_y >= _ed_n and _ed_y > -5) else ("no" if _ed_n > -5 else None)
                     if not sd: continue
                     bid, ask = (yb, ya) if sd == "yes" else (nb, na)
-                    _sp_m = json.loads(open("strategy_params.json").read()) if os.path.exists("strategy_params.json") else {}
-                    if _sp_m.get("strat_mode", "AUTO") != "AUTO":
-                        md["strat"] = _sp_m["strat_mode"]
+                    _sp = json.loads(open("strategy_params.json").read()) if os.path.exists("strategy_params.json") else {}
+                    if _sp.get("strat_mode", "AUTO") != "AUTO":
+                        md["strat"] = _sp["strat_mode"]
                     else:
                         md["strat"] = "LATE_LOCK" if (rem_s <= 120 and 82 <= ask <= 91) else ("MICRO_SCALP" if (120 < rem_s <= 360 and 35 <= ask <= 65) else ("RUNNER" if (rem_s > 360 and 30 <= ask <= 62) else ""));
                     if (ask - bid) > 2 or not md["strat"]: continue
@@ -330,7 +330,8 @@ def main():
                     _ok_g = (c != "BTC" and 44 <= ask <= 74 and ((sd == "yes" and _bvel >= 0.015) or (sd == "no" and _bvel <= -0.015)))
                     _ok_s = (44 <= ask <= 62 and _sk_dist <= 0.12 and ((sd == "yes" and obi >= 0.10) or (sd == "no" and obi <= -0.10)))
                     _strat_hit = _ok_r if _sm=="RUNNER" else (_ok_m if _sm=="MICRO_SCALP" else (_ok_l if _sm=="LATE_LOCK" else (_ok_g if _sm=="LEADER_LAG" else (_ok_s if _sm=="STRIKE_SNIPE" else (_ok_r or _ok_m or _ok_l or _ok_g or _ok_s)))))
-                    if not _strat_hit: continue
+                    _ok_val = (40 <= ask <= 88 and (fv - ask) >= 4.0)
+                    if not (_strat_hit or _ok_val): continue
 
                     # Fair Value Mispricing
                     vol_pct = max(0.12, (max(sp_hist[c]) - min(sp_hist[c])) / sp * 100.0 if len(sp_hist[c]) >= 4 else 0.15)
