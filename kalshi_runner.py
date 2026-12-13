@@ -189,7 +189,7 @@ def run():
                         entry_px = (bid + 1) if (ask - bid) >= 2 else ask
                         is_maker = entry_px < ask
                         z = ((sp - sk) / (sp * vp / 100.0 + 1e-6)) * (1 if sd == "yes" else -1)
-                        fv = 100.0 * 0.5 * (1.0 + math.erf(z / math.sqrt(2.0 * (rs / dur + 0.01))))
+                        fv = 100.0 * 0.5 * (1.0 + math.erf(z / math.sqrt(2.0 * (rs / (3600.0 if "1H" in t else 900.0) + 0.01))))
                         ed = fv - entry_px
                         if ed < (1.5 if is_maker else 2.2): continue
                         rv, eu, ed_f = md.get("rsi", 50), md.get("e9", 0) > md.get("e21", 0), md.get("e9", 0) < md.get("e21", 0)
