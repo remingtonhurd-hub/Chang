@@ -273,15 +273,15 @@ def main():
                         coin_a = next((x for x in COINS if x in t.upper()), t.split("-")[0])
                         st = state[t] = {"c": coin_a, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": md.get("strat", "RUNNER"), "et": bid, "q": q, "pk": bid, "fl": bid - 11, "gt": None}
 
-                    st["pk"] = max(st["pk"], bid); gn = st["pk"] - st["et"]
-                    need_c = fee(st["et"], 1) + fee(bid, 1) + 2
+                st["pk"] = max(st["pk"], bid); gn = st["pk"] - st["et"]
+                need_c = fee(st["et"], 1) + fee(bid, 1) + 2
                 st["gt"] = st.get("gt") or (now if gn >= need_c + 3 else None)
                 if st["gt"]: st["fl"] = max(st["fl"], st["et"] + need_c + 1, st["pk"] - 2)
-                    sp_now = mkt_data.get(st["c"], {}).get("sp", 0)
-                    safe_win = rem_s <= 75 and bid >= 88 and sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now >= st["sk"] * 1.0015) or (sd == "no" and sp_now <= st["sk"] * 0.9985))
+                sp_now = mkt_data.get(st["c"], {}).get("sp", 0)
+                safe_win = rem_s <= 75 and bid >= 88 and sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now >= st["sk"] * 1.0015) or (sd == "no" and sp_now <= st["sk"] * 0.9985))
                     
-                    m_mode = (st or {}).get("mode", "RUNNER"); rsn = ("SCALP_WIN" if (m_mode == "MICRO_SCALP" and bid >= st["et"] + 4) else "SCALP_STOP" if (m_mode == "MICRO_SCALP" and bid <= st["et"] - 3) else "TARGET_97C" if bid >= 97 else "RATCHET_WIN" if st["gt"] and bid <= st["fl"] else "STRIKE_LOSS" if (sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now < st["sk"]) or (sd == "no" and sp_now > st["sk"])) and bid <= st["et"] - 5) else "HARD_FLOOR" if bid <= st["et"] - 6 else "TIME_OUT" if (rem_s <= 45 and not safe_win) else None)
-                    if rsn:
+                m_mode = (st or {}).get("mode", "RUNNER"); rsn = ("SCALP_WIN" if (m_mode == "MICRO_SCALP" and bid >= st["et"] + 4) else "SCALP_STOP" if (m_mode == "MICRO_SCALP" and bid <= st["et"] - 3) else "TARGET_97C" if bid >= 97 else "RATCHET_WIN" if st["gt"] and bid <= st["fl"] else "STRIKE_LOSS" if (sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now < st["sk"]) or (sd == "no" and sp_now > st["sk"])) and bid <= st["et"] - 5) else "HARD_FLOOR" if bid <= st["et"] - 6 else "TIME_OUT" if (rem_s <= 45 and not safe_win) else None)
+                if rsn:
                         pnl = (bid - st["et"]) * q - (fee(st["et"], q) + fee(bid, q))
                         sell_px = bid if rsn in ("TARGET_97C", "RATCHET_WIN") else max(1, bid - 1)
                         api.place_order(t, sd, "sell", q, sell_px)
