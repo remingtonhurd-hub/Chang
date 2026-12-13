@@ -52,7 +52,7 @@ def run():
 
                     if not state.get(t):
                         ac = (pend or {}).get("ai_cfg") or {}
-                        ep = (pend or {}).get("px", 0) if (pend and pend.get("t") == t) else bid
+                        ep = (pend or {}).get("px", 0) if (pend and pend.get("t") == t) else next((int(json.loads(l).get("entry", 0)) for l in reversed(open(LOG_PATH, errors="ignore").readlines()) if f'"{t}"' in l and '"FILL"' in l), bid)
                         tp_oid = None
                         if last_md.get(ca, {}).get("regime") == "CHOPPY" and ep + 6 <= 95:
                             r_tp = cli.place_order(t, sd, "sell", q, ep + 6)
@@ -131,7 +131,7 @@ def run():
                         dur = 3600.0 if "1H" in t else 900.0
 
                         for sd, bid, ask in (("yes", yb, ya), ("no", nb, na)):
-                            if ask < 18 or ask >= 94 or bid < 15 or (ask - bid) > 4: continue
+                            if ask < 18 or ask > 88 or bid < 15 or (ask - bid) > 4: continue
                             entry_px = (bid + 1) if (ask - bid) >= 2 else ask
                             is_maker = entry_px < ask
                             if 68 <= entry_px <= 81 and not (rs <= 90 and abs(sp - sk) / sp >= 0.0012): continue
