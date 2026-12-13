@@ -272,20 +272,20 @@ def main():
                     coin_a = next((x for x in COINS if x in t.upper()), t.split("-")[0])
                     st = state.setdefault(t, {"c": coin_a, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": "RUNNER", "et": bid, "q": q, "pk": bid, "fl": bid - 11, "gt": None})
 
-                st["pk"] = max(st["pk"], bid); gn = st["pk"] - st["et"]
-                need_c = fee(st["et"], 1) + fee(bid, 1) + 2
-                st["gt"] = st.get("gt") or (now if gn >= need_c + 3 else None)
-                if st["gt"]: st["fl"] = max(st["fl"], st["et"] + need_c + 1, st["pk"] - 2)
-                sp_now = mkt_data.get(st["c"], {}).get("sp", 0)
-                safe_win = rem_s <= 75 and bid >= 88 and sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now >= st["sk"] * 1.0015) or (sd == "no" and sp_now <= st["sk"] * 0.9985))
+                state[t]["pk"] = max(state[t]["pk"], bid); gn = state[t]["pk"] - state[t]["et"]
+                need_c = fee(state[t]["et"], 1) + fee(bid, 1) + 2
+                state[t]["gt"] = st.get("gt") or (now if gn >= need_c + 3 else None)
+                if state[t]["gt"]: state[t]["fl"] = max(state[t]["fl"], state[t]["et"] + need_c + 1, state[t]["pk"] - 2)
+                sp_now = mkt_data.get(state[t]["c"], {}).get("sp", 0)
+                safe_win = rem_s <= 75 and bid >= 88 and sp_now > 0 and state[t]["sk"] > 0 and ((sd == "yes" and sp_now >= state[t]["sk"] * 1.0015) or (sd == "no" and sp_now <= state[t]["sk"] * 0.9985))
                     
-                m_mode = (st or {}).get("mode", "RUNNER"); rsn = ("SCALP_WIN" if (m_mode == "MICRO_SCALP" and bid >= st["et"] + 4) else "SCALP_STOP" if (m_mode == "MICRO_SCALP" and bid <= st["et"] - 3) else "TARGET_97C" if bid >= 97 else "RATCHET_WIN" if st["gt"] and bid <= st["fl"] else "STRIKE_LOSS" if (sp_now > 0 and st["sk"] > 0 and ((sd == "yes" and sp_now < st["sk"]) or (sd == "no" and sp_now > st["sk"])) and bid <= st["et"] - 5) else "HARD_FLOOR" if bid <= st["et"] - 6 else "TIME_OUT" if (rem_s <= 45 and not safe_win) else None)
+                m_mode = state.get(t, {}).get("mode", "RUNNER"); rsn = ("SCALP_WIN" if (m_mode == "MICRO_SCALP" and bid >= state[t]["et"] + 4) else "SCALP_STOP" if (m_mode == "MICRO_SCALP" and bid <= state[t]["et"] - 3) else "TARGET_97C" if bid >= 97 else "RATCHET_WIN" if state[t]["gt"] and bid <= state[t]["fl"] else "STRIKE_LOSS" if (sp_now > 0 and state[t]["sk"] > 0 and ((sd == "yes" and sp_now < state[t]["sk"]) or (sd == "no" and sp_now > state[t]["sk"])) and bid <= state[t]["et"] - 5) else "HARD_FLOOR" if bid <= state[t]["et"] - 6 else "TIME_OUT" if (rem_s <= 45 and not safe_win) else None)
                 if rsn:
-                        pnl = (bid - st["et"]) * q - (fee(st["et"], q) + fee(bid, q))
+                        pnl = (bid - state[t]["et"]) * q - (fee(state[t]["et"], q) + fee(bid, q))
                         sell_px = bid if rsn in ("TARGET_97C", "RATCHET_WIN") else max(1, bid - 1)
                         api.place_order(t, sd, "sell", q, sell_px)
                         with open(LOG_PATH, "a") as f:
-                            f.write(json.dumps({"ts": now, "event": "EXIT", "reason": rsn, "ticker": t, "side": sd, "qty": q, "entry": st["et"], "exit": bid, "pnl": pnl, "net_pnl": pnl, "mode": st.get("mode", "ACTIVE")}) + "\n")
+                            f.write(json.dumps({"ts": now, "event": "EXIT", "reason": rsn, "ticker": t, "side": sd, "qty": q, "entry": state[t]["et"], "exit": bid, "pnl": pnl, "net_pnl": pnl, "mode": st.get("mode", "ACTIVE")}) + "\n")
                         print(f"[EXIT][{st.get('mode','ACTIVE')}] {rsn} {t} @{bid}c ({pnl:+.1f}c)", flush=True)
                         wl[0] += 1 if pnl > 0 else 0; wl[1] += 1 if pnl <= 0 else 0; wl[2] += pnl
                         cd[t] = now + 900
