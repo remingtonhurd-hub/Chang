@@ -213,7 +213,7 @@ def run():
                         elif vp >= 0.22 and vo and ed >= 3.5 and ((sd == "yes" and eu and obi >= 0.10) or (sd == "no" and ed_f and obi <= -0.10)): card = "VOLATILITY_SURGE"
                         elif "1H" in t and rs >= 600 and vo and ((sd == "yes" and eu and rv >= 52 and obi >= 0.06) or (sd == "no" and ed_f and rv <= 48 and obi <= -0.06)): card = "1H_TREND_RIDER"
                         elif vo and ((sd == "yes" and eu and rv >= 53 and obi >= 0.08) or (sd == "no" and ed_f and rv <= 47 and obi <= -0.08)) and (dc >= 0.0004 or ed >= 3.5): card = "MOMENTUM_BREAKOUT"
-                        if not card: continue
+                        if not card or ed < 3.0 or dc < 0.0005 or not ((sd == "yes" and obi >= 0.12) or (sd == "no" and obi <= -0.12)): continue
                         c_hist = [json.loads(l) for l in open(LOG_PATH, errors="ignore") if f'"card": "{card}"' in l and '"EXIT"' in l] if LOG_PATH.exists() else []
                         c_bonus = 2.0 if (len(c_hist) >= 3 and sum(1 for x in c_hist if float(x.get("pnl", 0)) > 0) / len(c_hist) >= 0.65) else (-2.0 if (len(c_hist) >= 3 and sum(1 for x in c_hist if float(x.get("pnl", 0)) > 0) / len(c_hist) < 0.40) else 0.0)
                         mdc = dict(md); mdc["strat"] = card
