@@ -162,10 +162,8 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
         f"Spot: {md.get('sp',0):.4f} | EMA9/21: {md.get('e9',0):.4f}/{md.get('e21',0):.4f} | RSI: {md.get('rsi',50):.1f} | OBI: {obi:.2f}\n"
         f"BTC: {btc.get('sp',0):.0f} (EMA9/21: {btc.get('e9',0):.0f}/{btc.get('e21',0):.0f})\n"
         f"Market Regime: {regime} | Strategy Mode: {strat} | Full Tape: {tape_all}\n"
-        f"Regime Playbook: TRENDING=ride momentum breakouts; CHOPPY=veto ask>56c chases, favor <=52c bounces; QUIET=veto 44c-56c coin-flips, favor >=78c strike locks.\n"
         f"Recent Exits: {' '.join(recent[-5:]) if recent else 'None'}\n"
         f"(1) YES needs EMA9 > EMA21 by >=0.08% & RSI 50-76; NO needs EMA9 < EMA21 by >=0.08% & RSI 24-50, matching BTC trend. "
-        f"(2) Price-tier check: If ask < 40c (underdog), VETO unless strong momentum & OBI >= 0.08; "
         f"(3) VETO if time left < 300s, OBI < 0.03, or (coin lost last 2 exits AND abs(vel) < 0.02 and abs(obi) < 0.10)."
     )
     ep = "https://" + "generativelanguage" + "." + "googleapis.com" + "/v1beta/models/gemini-3.5-flash-lite:generateContent"
