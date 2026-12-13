@@ -270,7 +270,7 @@ def main():
                     yb, ya, nb, na, _ = qts(obs.get(t, {})); bid = yb if sd == "yes" else nb
                     if bid <= 0: continue
                     coin_a = next((x for x in COINS if x in t.upper()), t.split("-")[0])
-                    if not state.get(t): state[t] = {"c": coin_a, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": "RUNNER", "et": bid, "q": q, "pk": bid, "fl": bid - (json.loads(open("strategy_params.json").read()).get("stop_cents", 9) if os.path.exists("strategy_params.json") else 9), "gt": None})
+                    if not state.get(t): state[t] = {"c": coin_a, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": "RUNNER", "et": bid, "q": q, "pk": bid, "fl": bid - (json.loads(open("strategy_params.json").read()).get("stop_cents", 9) if os.path.exists("strategy_params.json") else 9), "gt": None}
 
                     state[t]["pk"] = max(state[t]["pk"], bid); gn = state[t]["pk"] - state[t]["et"]
                     need_c = fee(state[t]["et"], 1) + fee(bid, 1) + 2
