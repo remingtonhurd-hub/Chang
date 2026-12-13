@@ -131,7 +131,7 @@ def run():
                         dur = 3600.0 if "1H" in t else 900.0
 
                         for sd, bid, ask in (("yes", yb, ya), ("no", nb, na)):
-                            if ask <= 0 or ask >= 94 or bid <= 0 or (ask - bid) > 4: continue
+                            if ask < 18 or ask >= 94 or bid < 15 or (ask - bid) > 4: continue
                             entry_px = (bid + 1) if (ask - bid) >= 2 else ask
                             is_maker = entry_px < ask
                             if 68 <= entry_px <= 81 and not (rs <= 90 and abs(sp - sk) / sp >= 0.0012): continue
@@ -152,7 +152,7 @@ def run():
 
                 if best and not pend:
                     score, ed, t, c, sd, sk, entry_px, fv, rs, obi, md, is_maker = best
-                    tot_eq = bal + sum(v['et'] * v['q'] for v in state.values()); unit_c = entry_px + fee(entry_px, 1) + 1; q_sz = max(1, int((tot_eq * 0.33) // unit_c)) if unit_c <= tot_eq * 0.35 else 0
+                    tot_eq = bal + sum(v['et'] * v['q'] for v in state.values()); unit_c = entry_px + fee(entry_px, 1) + 1; q_sz = max(1, min(10, int((tot_eq * 0.33) // unit_c))) if unit_c <= tot_eq * 0.35 else 0
                     if q_sz >= 1 and bal >= unit_c * q_sz:
                         ok_ai, rsn_ai, ai_cfg = ask_gemini(t, c, sd, entry_px, fv, rs, md, btc, obi, str(LOG_PATH))
                         if not ok_ai:
