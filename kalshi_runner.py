@@ -8,6 +8,21 @@ from client import KalshiClient
 
 BASE = Path(__file__).resolve().parent
 CFG_PATH, LOG_PATH, PARAMS_PATH = BASE / "config.json", BASE / "trades.jsonl", BASE / "strategy_params.json"
+STRAT_CFG = {
+    "STRIKE_DEFEND_LATE":    {"stop": 4, "cushion": 3, "target": 94},
+    "THETA_HARVEST":         {"stop": 4, "cushion": 3, "target": 90},
+    "ACCEL_IMPULSE":         {"stop": 4, "cushion": 4, "target": 94},
+    "CROSS_TF_ARB":          {"stop": 3, "cushion": 3, "target": 88},
+    "MEAN_REVERSION":        {"stop": 3, "cushion": 3, "target": 86},
+    "MAKER_SPREAD_CAPTURE":  {"stop": 3, "cushion": 3, "target": 86},
+    "BTC_LEADER_SYMPATHY":   {"stop": 4, "cushion": 4, "target": 92},
+    "OBI_WALL_IMBALANCE":    {"stop": 3, "cushion": 3, "target": 88},
+    "DISCOUNT_VALUE_BOUNCE": {"stop": 4, "cushion": 4, "target": 85},
+    "EMA_CROSS_IGNITION":    {"stop": 5, "cushion": 4, "target": 93},
+    "VOLATILITY_SURGE":      {"stop": 5, "cushion": 5, "target": 95},
+    "1H_TREND_RIDER":        {"stop": 6, "cushion": 5, "target": 96},
+    "MOMENTUM_BREAKOUT":     {"stop": 5, "cushion": 4, "target": 94},
+}
 COINS = ["BTC", "ETH", "SOL", "XRP", "DOGE"]
 DOT = chr(46)
 GEMINI_URL = f"https://generativelanguage{DOT}googleapis{DOT}com/v1beta/models/gemini-2.5-flash-lite:generateContent"
@@ -137,15 +152,15 @@ def run():
                     if bid <= 0: continue
                     ca = next((c for c in COINS if t.upper().startswith(f"KX{c}")), t.split("-")[0])
                     if not state.get(t):
-                        ac = (pend or {}).get("ai_cfg") or {}
+                        ac = (pend or {}).get("ai_cfg") or {}; crd = (pend or {}).get("card", "MOMENTUM_BREAKOUT"); sc = STRAT_CFG.get(crd, {"stop": 4, "cushion": 4, "target": 92})
                         ep = fills.get(t, 0) if fills.get(t, 0) > 0 else bid
-                        state[t] = {"c": ca, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": (pend or {}).get("mode", "RUNNER"), "et": ep, "q": q, "pk": max(ep, bid), "fl": ep - ac.get("stop", 5), "rt": ac.get("ratchet", 3), "tp": ac.get("target", 94), "gt": None}
+                        state[t] = {"c": ca, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": (pend or {}).get("mode", "RUNNER"), "card": crd, "et": ep, "q": q, "pk": max(ep, bid), "fl": ep - min(sc["stop"], ac.get("stop", sc["stop"])), "stp": min(sc["stop"], ac.get("stop", sc["stop"])), "rt": ac.get("ratchet", 3), "tp": ac.get("target", 94), "gt": None}
                         if pend and pend.get("t") == t:
                             open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "FILL", "ticker": t, "side": sd, "qty": q, "entry": ep}) + "\n")
                             print(f"[FILL] {t} ({sd.upper()}) {q}x @{ep}c | S:{state[t]['fl']}c R:+{state[t]['rt']}c T:{state[t]['tp']}c", flush=True)
                             pend, last_bal_t = None, 0.0
                     state[t]["pk"] = max(state[t]["pk"], bid)
-                    min_win_px = state[t]["et"] + fee(state[t]["et"], 1) + fee(bid, 1) + 4
+                    min_win_px = state[t]["et"] + fee(state[t]["et"], 1) + fee(bid, 1) + state[t].get("rt", 4)
                     if state[t]["pk"] >= min_win_px + 2:
                         state[t]["fl"] = max(state[t]["fl"], min_win_px, state[t]["pk"] - 2)
                         if not state[t]["gt"]: state[t]["gt"] = now
