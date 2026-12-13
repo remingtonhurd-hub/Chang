@@ -141,7 +141,7 @@ def run():
                             ed = fv - entry_px
                             if ed < (1.6 if is_maker else 2.4): continue
                             if entry_px < 68:
-                                tok = (sd == "yes" and md.get("e9", 0) > md.get("e21", 0) and md.get("rsi", 50) >= 51) or (sd == "no" and md.get("e9", 0) < md.get("e21", 0) and md.get("rsi", 50) <= 49)
+                                tok = (sd == "yes" and md.get("e9", 0) > md.get("e21", 0) and md.get("rsi", 50) >= 50) or (sd == "no" and md.get("e9", 0) < md.get("e21", 0) and md.get("rsi", 50) <= 50)
                                 if not tok: continue
 
                             score = ed + (1.5 if is_maker else 0.0)
@@ -150,7 +150,7 @@ def run():
 
                 if best and not pend:
                     score, ed, t, c, sd, sk, entry_px, fv, rs, obi, md, is_maker = best
-                    unit_c = entry_px + fee(entry_px, 1) + 1; q_sz = int((bal * 0.33) // unit_c)
+                    tot_eq = bal + sum(v['et'] * v['q'] for v in state.values()); unit_c = entry_px + fee(entry_px, 1) + 1; q_sz = max(1, int((tot_eq * 0.33) // unit_c)) if unit_c <= tot_eq * 0.35 else 0
                     if q_sz >= 1 and bal >= unit_c * q_sz:
                         ok_ai, rsn_ai, ai_cfg = ask_gemini(t, c, sd, entry_px, fv, rs, md, btc, obi, str(LOG_PATH))
                         if not ok_ai:
