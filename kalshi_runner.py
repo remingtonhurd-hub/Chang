@@ -164,7 +164,7 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
         f"Market Regime: {regime} | Strategy Mode: {strat} | Full Tape: {tape_all}\n"
         f"Regime Playbook: TRENDING=ride momentum breakouts; CHOPPY=veto ask>56c chases, favor <=52c bounces; QUIET=veto 44c-56c coin-flips, favor >=78c strike locks.\n"
         f"Recent Exits: {' '.join(recent[-5:]) if recent else 'None'}\n"
-        f"Rules: Strict Kalshi 15m scalper. VETO if: (1) ask < 42c, OR (2) ask > 68c with time left < 240s, OR (3) YES while Vel < -0.03%, OR (4) NO while Vel > +0.03%, OR (5) BTC without EMA gap >= 0.10%. "
+        f"Rules: Active adaptive Kalshi 15m scalper. Approve setups with positive fair-value edge and aligned momentum/EMA; do NOT veto 56c-84c contracts solely due to CHOPPY regime or time left > 540s if spot price is already comfortably on the winning side of strike. VETO if: (1) ask < 42c, OR (2) ask > 68c with time left < 240s, OR (3) YES while Vel < -0.03%, OR (4) NO while Vel > +0.03%, OR (5) BTC without EMA gap >= 0.10%. "
         f"(1) YES needs EMA9 > EMA21 by >=0.08% & RSI 50-76; NO needs EMA9 < EMA21 by >=0.08% & RSI 24-50, matching BTC trend. "
         f"(2) Price-tier check: If ask < 40c (underdog), VETO unless strong momentum & OBI >= 0.08; "
         f"if ask > 77c (high-prob lock), VETO unless time left <= 540s so reversal risk is low. "
