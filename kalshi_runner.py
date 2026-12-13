@@ -165,14 +165,14 @@ def run():
                     if state[t]["pk"] >= min_win_px + 2:
                         state[t]["fl"] = max(state[t]["fl"], min_win_px, state[t]["pk"] - 2)
                         if not state[t]["gt"]: state[t]["gt"] = now
-                    mom_up = (sd == "yes" and last_md.get(ca, {}).get("e9", 0) > last_md.get(ca, {}).get("e21", 0)) or (sd == "no" and last_md.get(ca, {}).get("e9", 0) < last_md.get(ca, {}).get("e21", 0))
+                    mom_up = (sd == "yes" and last_data.get(ca, {}).get("e9", 0) > last_data.get(ca, {}).get("e21", 0)) or (sd == "no" and last_data.get(ca, {}).get("e9", 0) < last_data.get(ca, {}).get("e21", 0))
                     if state[t].get("card") != "RUNNER" and state[t]["pk"] >= state[t]["et"] + 6 and mom_up:
                         if state[t].get("tp_oid"):
                             try: cli.cancel_order(state[t]["tp_oid"])
                             except Exception: pass
                         state[t].update({"card": "RUNNER", "tp": 95, "tp_oid": None})
                         print(f"[HANDOFF -> RUNNER] {t} ({sd.upper()}) | Floor:{state[t]['fl']}c -> Target:95c", flush=True)
-                    spn = last_md.get(ca, {}).get("sp", 0)
+                    spn = last_data.get(ca, {}).get("sp", 0)
                     wrong_side = spn > 0 and state[t]["sk"] > 0 and ((sd == "yes" and spn < state[t]["sk"]) or (sd == "no" and spn > state[t]["sk"]))
                     rsn = None
                     if ("15M" in t and rem_sec(mkt_map.get(t, {})) <= 75): rsn = "PRE_EXP_EXIT"
