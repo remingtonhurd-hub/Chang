@@ -290,6 +290,7 @@ def main():
                         print(f"[EXIT][{st.get('mode','ACTIVE')}] {rsn} {t} @{bid}c ({pnl:+.1f}c)", flush=True)
                         wl[0] += 1 if pnl > 0 else 0; wl[1] += 1 if pnl <= 0 else 0; wl[2] += pnl
                         cd[t] = now + 900
+                if rsn not in ("STRIKE_LOSS", "CAT_STOP"): cd[t] = now + 60
                         state.pop(t, None); lbal = 0.0
 
                 for m in mkts:
