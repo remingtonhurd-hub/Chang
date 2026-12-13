@@ -1,5 +1,5 @@
-Updated: Sun Dec 13 09:39:45 2026
-Proc: RUNNING | Exits: 283 (W:127/L:156) | Net: -471.0c
+Updated: Sun Dec 13 09:40:20 2026
+Proc: DOWN | Exits: 283 (W:127/L:156) | Net: -471.0c
 
 === RECENT EXITS ===
 RUNNER | RATCHET_WIN | KXBTC15M-26DEC130815-15 | 27c->41c (+10.0c)
