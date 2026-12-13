@@ -122,7 +122,7 @@ def run():
             try:
                 now = time.time()
                 if now - last_bal_t > 2.5: bal, last_bal_t = cli.get_balance_cents(), now
-                if now - last_mkt_t > 8 or not mkt_map: mkt_map = {m["ticker"]: m for c in COINS for m in cli.get_open_markets(f"KX{c}15M")}; last_mkt_t = now
+                if now - last_mkt_t > 8 or not mkt_map: mkt_map = {m["ticker"]: m for c in COINS for tf in ("15M", "1H") for m in cli.get_open_markets(f"KX{c}{tf}")}; last_mkt_t = now
                 pos = [p for p in cli.get_positions() if abs(float(p.get("position_fp") or p.get("position") or 0)) >= 1.0]
                 act = set()
                 for p in pos:
@@ -135,13 +135,26 @@ def run():
                     bid = yb if sd == "yes" else nb
                     if bid <= 0: continue
                     ca = next((c for c in COINS if t.upper().startswith(f"KX{c}")), t.split("-")[0])
+                    if state.get(t) and q > state[t]["q"]:
+                        add_q = q - state[t]["q"]
+                        add_px = (pend or {}).get("px", bid) if (pend and pend.get("t") == t) else bid
+                        state[t]["et"] = int(round((state[t]["et"] * state[t]["q"] + add_px * add_q) / q))
+                        state[t]["q"], state[t]["pyr"], state[t]["fl"] = q, True, state[t]["et"]
+                        if pend and pend.get("t") == t:
+                            print(f"[PYRAMID +1] {t} ({sd.upper()}) now {q}x | AvgEntry:{state[t]['et']}c | Stop:BE", flush=True)
+                            pend, last_bal_t = None, 0.0
                     if not state.get(t):
                         ac = (pend or {}).get("ai_cfg") or {}
-                        ep = fills.get(t, 0) if fills.get(t, 0) > 0 else bid
+                        ep = (pend or {}).get("px", 0) if (pend and pend.get("t") == t) else bid
                         state[t] = {"c": ca, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": (pend or {}).get("mode", "RUNNER"), "et": ep, "q": q, "pk": max(ep, bid), "fl": ep - ac.get("stop", 5), "rt": ac.get("ratchet", 3), "tp": ac.get("target", 94), "gt": None}
                         if pend and pend.get("t") == t:
                             open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "FILL", "ticker": t, "side": sd, "qty": q, "entry": ep}) + "\n")
-                            print(f"[FILL] {t} ({sd.upper()}) {q}x @{ep}c | S:{state[t]['fl']}c R:+{state[t]['rt']}c T:{state[t]['tp']}c", flush=True)
+                            tp_oid = None
+                            if last_data.get(ca, {}).get("regime") == "CHOPPY" and ep + 6 <= 95:
+                                r_tp = cli.place_order(t, sd, "sell", q, ep + 6)
+                                tp_oid = r_tp.get("order", {}).get("order_id") or r_tp.get("order_id")
+                            state[t]["tp_oid"] = tp_oid
+                            print(f"[FILL] {t} ({sd.upper()}) {q}x @{ep}c | S:{state[t]['fl']}c R:+{state[t]['rt']}c T:{ep+6 if tp_oid else state[t]['tp']}c", flush=True)
                             pend, last_bal_t = None, 0.0
                     state[t]["pk"] = max(state[t]["pk"], bid)
                     if state[t]["pk"] >= state[t]["et"] + fee(state[t]["et"], 1) + fee(bid, 1) + state[t].get("rt", 3):
@@ -152,14 +165,24 @@ def run():
                     if rsn == "HARD_FLOOR" and state[t]["et"] >= 74 and spn > 0 and state[t]["sk"] > 0 and ((sd == "yes" and spn > state[t]["sk"]) or (sd == "no" and spn < state[t]["sk"])): rsn = None
                     if rsn:
                         pnl = (bid - state[t]["et"]) * q - fee(state[t]["et"], q) - fee(bid, q)
+                        if state[t].get("tp_oid"):
+                            try: cli.cancel_order(state[t]["tp_oid"])
+                            except Exception: pass
                         cli.place_order(t, sd, "sell", q, bid if rsn in ("TARGET_WIN", "RATCHET_WIN") else max(1, bid - 1))
                         open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "EXIT", "ticker": t, "reason": rsn, "side": sd, "qty": q, "entry": state[t]["et"], "exit": bid, "pnl": pnl}) + "\n")
                         print(f"[EXIT] {t} ({rsn}) | {state[t]['et']}c->{bid}c | PnL:{pnl:+.1f}c", flush=True)
-                        if pnl < 0 or rsn in ("STRIKE_LOSS", "HARD_FLOOR"): cd[t] = now + 15
+                        cd[t] = now + 60
                         state.pop(t, None); last_bal_t = 0.0
                 for k in list(state):
-                    if k not in act: state.pop(k, None)
-                if pend and now - pend["ts"] > 12.0:
+                    if k not in act:
+                        st_old = state.pop(k, None)
+                        if st_old and st_old.get("tp_oid"):
+                            tp_px = min(95, st_old["et"] + 6)
+                            pnl = (tp_px - st_old["et"]) * st_old["q"]
+                            open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "EXIT", "ticker": k, "reason": "MAKER_TP_WIN", "side": st_old["sd"], "qty": st_old["q"], "entry": st_old["et"], "exit": tp_px, "pnl": pnl}) + chr(10))
+                            print(f"[EXIT] {k} (MAKER_TP_WIN) | {st_old['et']}c->{tp_px}c | PnL:{pnl:+.1f}c", flush=True)
+                            cd[k] = now + 60
+                if pend and now - pend["ts"] > 5.0:
                     try: cli.cancel_order(pend["id"])
                     except Exception: pass
                     pend = None
@@ -176,41 +199,42 @@ def run():
                     vp = max(0.12, (max(sp_hist[c]) - min(sp_hist[c])) / sp * 100.0 if len(sp_hist[c]) >= 4 else 0.15)
                     eg = abs(md.get("e9", 0) - md.get("e21", 0)) / md["e21"] * 100.0 if md.get("e21", 0) > 0 else 0.0
                     md["vol"], md["regime"] = round(vp, 3), ("QUIET" if vp < 0.08 else ("TRENDING" if eg >= 0.12 else "CHOPPY"))
-                    mkts = sorted([m for m in mkt_map.values() if m.get("ticker", "").startswith(f"KX{c}") and 20 <= rem_sec(m) <= 900], key=rem_sec)
-                    if not mkts: continue
-                    m = mkts[0]; t, sk, rs = m.get("ticker"), float(m.get("floor_strike") or 0), rem_sec(m)
-                    if sk <= 0 or t in state or cd.get(t, 0) > now: continue
-                    yb, ya, nb, na, obi = cta(cli.get_orderbook(t))
-                    for sd, bid, ask in (("yes", yb, ya), ("no", nb, na)):
-                        if ask <= 0 or ask >= 95: continue
-                        st = "LATE_LOCK" if (rs <= 120 and 82 <= ask <= 91) else ("MICRO_SCALP" if (120 < rs <= 360 and 35 <= ask <= 65) else ("RUNNER" if (rs > 360 and 30 <= ask <= 62) else ""))
-                        if not st or (ask - bid) > (1 if ask < 65 else 2) or not md.get("agree"): continue
-                        z = ((sp - sk) / (sp * vp / 100.0 + 1e-6)) * (1 if sd == "yes" else -1)
-                        fv = 100.0 * 0.5 * (1.0 + math.erf(z / math.sqrt(2.0 * (rs / 900.0 + 0.01))))
-                        ed = fv - ask
-                        if ed < (sp_cfg.get("btc_edge", 1.8) if c == "BTC" else sp_cfg.get("alt_edge", 1.5)): continue
-                        if ask < 65:
-                            tok = (sd == "yes" and md.get("e9", 0) > md.get("e21", 0) and md.get("rsi", 50) >= 52) or (sd == "no" and md.get("e9", 0) < md.get("e21", 0) and md.get("rsi", 50) <= 48)
-                            if not tok or ed < 3.0: continue
-                        rf = fee(ask, 1) + fee(max(1, ask - 10), 1)
-                        if (97 - ask - rf) / (10 + rf) < sp_cfg.get("rr_min", 0.35): continue
-                        if best is None or ed > best[0]: best = (ed, t, c, sd, sk, ask, fv, rs, st, obi, md)
+                    for m in sorted([x for x in mkt_map.values() if x.get("ticker", "").startswith(f"KX{c}") and 30 <= rem_sec(x) <= 3500], key=rem_sec)[:2]:
+                        t, sk, rs = m.get("ticker"), float(m.get("floor_strike") or 0), rem_sec(m)
+                        if sk <= 0 or cd.get(t, 0) > now: continue
+                        if t in state and (state[t].get("pyr") or rs <= 180): continue
+                        yb, ya, nb, na, obi = cta(cli.get_orderbook(t))
+                        dur = 3600.0 if "1H" in t else 900.0
+                        for sd, bid, ask in (("yes", yb, ya), ("no", nb, na)):
+                            if ask <= 0 or ask >= 94 or bid <= 0: continue
+                            spread = ask - bid
+                            if spread > 4: continue
+                            entry_px = (bid + 1) if spread >= 2 else ask
+                            if entry_px + fee(entry_px, 1) + 1 > bal: continue
+                            is_maker = entry_px < ask
+                            if 68 <= entry_px <= 81 and not (rs <= 90 and abs(sp - sk) / sp >= 0.0012): continue
+                            st = "LATE_LOCK" if (rs <= 90 and 78 <= entry_px <= 92) else ("MAKER_SCALP" if is_maker and 20 <= entry_px < 68 else ("MOMENTUM" if 20 <= entry_px < 68 else ""))
+                            if not st or not md.get("agree"): continue
+                            if t in state and (state[t]["sd"] != sd or bid < state[t]["et"] + 4): continue
+                            z = ((sp - sk) / (sp * vp / 100.0 + 1e-6)) * (1 if sd == "yes" else -1)
+                            fv = 100.0 * 0.5 * (1.0 + math.erf(z / math.sqrt(2.0 * (rs / dur + 0.01))))
+                            ed = fv - entry_px
+                            if ed < (1.2 if is_maker else 2.0): continue
+                            if entry_px < 75:
+                                tok = (sd == "yes" and md.get("e9", 0) >= md.get("e21", 0) and md.get("rsi", 50) >= 50) or (sd == "no" and md.get("e9", 0) <= md.get("e21", 0) and md.get("rsi", 50) <= 50)
+                                if not tok: continue
+                            score = ed + (1.5 if is_maker else 0.0)
+                            if best is None or score > best[0]: best = (score, ed, t, c, sd, sk, entry_px, fv, rs, st, obi, md, is_maker)
                 if best and not pend and len(pos) < 2:
-                    ed, t, c, sd, sk, ask, fv, rs, st, obi, md = best
-                    print(f"[TOP] {t} ({sd.upper()}) Ask:{ask}c FV:{fv:.1f}c Edge:{ed:+.1f}c | Rem:{int(rs)}s", flush=True)
-                    if bal >= ask + fee(ask, 1) + 2:
-                        md["strat"] = st
-                        ok_ai, rsn_ai, ai_cfg = ai_gatekeeper(t, c, sd, ask, fv, rs, md, btc, obi)
-                        if not ok_ai:
-                            print(f"[AI VETO] {t} ({sd.upper()}) @{ask}c | {rsn_ai}", flush=True)
-                            cd[t] = now + 15
-                        else:
-                            print(f"[AI APPROVE] {t} | {rsn_ai}", flush=True)
-                            res = cli.place_order(t, sd, "buy", 1, ask)
-                            oid = res.get("order", {}).get("order_id") or res.get("order_id")
-                            if oid:
-                                pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": st, "px": ask, "q": 1, "ts": now, "ai_cfg": ai_cfg}
-                                print(f"[BUY] {t} ({sd.upper()}) 1x @{ask}c | Mode:{st} | RSI:{md.get('rsi',50):.1f}", flush=True)
+                    score, ed, t, c, sd, sk, entry_px, fv, rs, st, obi, md, is_maker = best
+                    q_sz = 1 if bal < 250 else max(1, min(3, int((bal * 0.35) // (entry_px + 2))))
+                    if bal >= (entry_px + fee(entry_px, 1) + 1) * q_sz:
+                        ai_cfg = {"stop": 5, "ratchet": 2, "target": 95}
+                        res = cli.place_order(t, sd, "buy", q_sz, entry_px)
+                        oid = res.get("order", {}).get("order_id") or res.get("order_id")
+                        if oid:
+                            pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": st, "px": entry_px, "q": q_sz, "ts": now, "ai_cfg": ai_cfg}
+                            print(f"[BUY {'MAKER' if is_maker else 'TAKER'}] {t} ({sd.upper()}) {q_sz}x @{entry_px}c (FV:{fv:.1f}c Edge:{ed:+.1f}c) | Mode:{st} | RSI:{md.get('rsi',50):.1f}", flush=True)
                 ex_all = [json.loads(ln) for ln in open(LOG_PATH, errors="ignore") if '"EXIT"' in ln] if LOG_PATH.exists() else []
                 wc = sum(1 for e in ex_all if float(e.get("pnl", 0)) > 0)
                 nc = sum(float(e.get("pnl", 0)) for e in ex_all)
