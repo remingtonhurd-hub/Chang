@@ -296,7 +296,11 @@ def main():
                     yb, ya, nb, na, obi = qts(obs.get(t, {})); rem_s = rem(m); sp, sk = md.get("sp", 0), float(m.get("floor_strike") or 0)
                     if yb <= 0 and nb <= 0 or t in state or (t in cd and now < cd[t]) or sp <= 0 or sk <= 0: continue
                     
-                    sd = "yes" if obi >= 0.08 else ("no" if obi <= -0.08 else None)
+                    _sk_tmp = float(m.get("floor_strike") or 0)
+                    _sp_tmp = float((mkt_data.get(c) or {}).get("sp", 0))
+                    _fv_y = 50.0 if _sk_tmp <= 0 or _sp_tmp <= 0 else 100.0 * 0.5 * (1 + math.erf(((_sp_tmp - _sk_tmp) / (_sp_tmp * 0.001 + 1e-6)) / math.sqrt(2 * (rem_s / 900.0 + 0.01))))
+                    _ed_y = _fv_y - ya if ya > 0 else -99; _ed_n = (100.0 - _fv_y) - na if na > 0 else -99
+                    sd = "yes" if (_ed_y >= _ed_n and _ed_y > -5) else ("no" if _ed_n > -5 else None)
                     if not sd: continue
                     bid, ask = (yb, ya) if sd == "yes" else (nb, na)
                     _sp_m = json.loads(open("strategy_params.json").read()) if os.path.exists("strategy_params.json") else {}
