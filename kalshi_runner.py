@@ -156,11 +156,11 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
     tape_all = build_tape_summary(log_path, coin, side, ask)
     strat = md.get("strat", "RUNNER")
     prompt = (
-        f"Kalshi 15m crypto binary trader. Decide custom entry AND custom per-trade exit parameters using live tick data + historical tape stats.
+        "Kalshi 15m crypto binary trader. Decide custom entry AND custom per-trade exit parameters using live tick data + historical tape stats.
 "
-        f"Reply ONLY valid JSON: {{\"ok\": true/false, \"stop\": int(4..8), \"ratchet\": int(2..5), \"target\": int(88..97), \"reason\": \"short note\"}}
+        "Reply ONLY valid JSON: {\"ok\": true/false, \"stop\": int(4..8), \"ratchet\": int(2..5), \"target\": int(88..97), \"reason\": \"short note\"}
 "
-        f"Rules: Set tighter stop (4-5c) & faster ratchet (2-3c) in CHOPPY/low-rem_s (<240s) or weak stats; wider stop (6-8c), ratchet (4-5c) & target (94-97c) in TRENDING/strong OBI (>0.25) & strong stats.
+        "Rules: Set tighter stop (4-5c) & faster ratchet (2-3c) in CHOPPY/low-rem_s (<240s) or weak stats; wider stop (6-8c), ratchet (4-5c) & target (94-97c) in TRENDING/strong OBI (>0.25) & strong stats.
 "
         f"Ticker: {ticker} | Coin: {coin} | Side: {side.upper()} @ {ask}c (FV: {fv:.1f}c) | Time Left: {int(rem_s)}s
 "
