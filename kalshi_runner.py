@@ -193,7 +193,7 @@ def run():
                     pend = None
                 last_data = get_market_data(COINS, last_data, pool)
                 btc = last_data.get("BTC", {})
-                ac_set = set(sp_cfg.get("active_coins", ["ETH", "SOL", "DOGE"]))
+                ac_set = {"ETH", "SOL", "DOGE", "XRP"}
                 best = None
                 for c in COINS:
                     if c not in ac_set: continue
