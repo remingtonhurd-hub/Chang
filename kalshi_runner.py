@@ -366,6 +366,16 @@ def main():
                         _sp_s = json.loads(open("strategy_params.json").read()) if os.path.exists("strategy_params.json") else {}
                         _pxs = " ".join(f"{k}:{int(mkt_data.get(k,{}).get('sp',0))}" for k in COINS if mkt_data.get(k,{}).get('sp',0)>0)
                         print(f"[SCAN] Bal:${bal/100:.2f} | Pos:{len(pos)} | Ask>={_sp_s.get('min_ask',38)}c Edge:{_sp_s.get('btc_edge',2.0)}/{_sp_s.get('alt_edge',0.8)} | {_pxs}", flush=True)
+                if now - globals().get("_ladapt", 0) >= 2.0 and os.path.exists("strategy_params.json"):
+                    globals()["_ladapt"] = now
+                    try:
+                        _cur_p = json.loads(open("strategy_params.json").read())
+                        _b_md = mkt_data.get("BTC") or {}
+                        _v = float(_b_md.get("vol", 0.08))
+                        _cur_p["ratchet_add"] = 2 if _v < 0.12 else 3
+                        _cur_p["trail_cents"] = 1 if _v < 0.08 else 2
+                        open("strategy_params.json", "w").write(json.dumps(_cur_p, indent=2) + "\n")
+                    except Exception: pass
                 if now - lba >= 0.5:
                     q_str = " ".join(f"{k}:{int(mkt_data.get(k,{}).get('sp',0))}" for k in COINS if mkt_data.get(k,{}).get('sp',0)>0)
                     mv = " ".join(f"{c}:{mkt_data[c]['sp']:.4f}" if c in ("XRP", "DOGE") else f"{c}:{int(round(mkt_data[c]['sp']))}" for c in COINS)
