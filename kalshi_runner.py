@@ -135,13 +135,26 @@ def run():
                     bid = yb if sd == "yes" else nb
                     if bid <= 0: continue
                     ca = next((c for c in COINS if t.upper().startswith(f"KX{c}")), t.split("-")[0])
+                    if state.get(t) and q > state[t]["q"]:
+                        add_q = q - state[t]["q"]
+                        add_px = (pend or {}).get("px", bid) if (pend and pend.get("t") == t) else bid
+                        state[t]["et"] = int(round((state[t]["et"] * state[t]["q"] + add_px * add_q) / q))
+                        state[t]["q"], state[t]["pyr"] = q, True
+                        if pend and pend.get("t") == t:
+                            print(f"[PYRAMID +1] {t} ({sd.upper()}) now {q}x | AvgEntry:{state[t]['et']}c", flush=True)
+                            pend, last_bal_t = None, 0.0
                     if not state.get(t):
                         ac = (pend or {}).get("ai_cfg") or {}
                         ep = (pend or {}).get("px", 0) if (pend and pend.get("t") == t) else bid
                         state[t] = {"c": ca, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": (pend or {}).get("mode", "RUNNER"), "et": ep, "q": q, "pk": max(ep, bid), "fl": ep - ac.get("stop", 5), "rt": ac.get("ratchet", 3), "tp": ac.get("target", 94), "gt": None}
                         if pend and pend.get("t") == t:
                             open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "FILL", "ticker": t, "side": sd, "qty": q, "entry": ep}) + "\n")
-                            print(f"[FILL] {t} ({sd.upper()}) {q}x @{ep}c | S:{state[t]['fl']}c R:+{state[t]['rt']}c T:{state[t]['tp']}c", flush=True)
+                            tp_oid = None
+                            if last_data.get(ca, {}).get("regime") == "CHOPPY" and ep + 6 <= 95:
+                                r_tp = cli.place_order(t, sd, "sell", q, ep + 6)
+                                tp_oid = r_tp.get("order", {}).get("order_id") or r_tp.get("order_id")
+                            state[t]["tp_oid"] = tp_oid
+                            print(f"[FILL] {t} ({sd.upper()}) {q}x @{ep}c | S:{state[t]['fl']}c R:+{state[t]['rt']}c T:{ep+6 if tp_oid else state[t]['tp']}c", flush=True)
                             pend, last_bal_t = None, 0.0
                     state[t]["pk"] = max(state[t]["pk"], bid)
                     if state[t]["pk"] >= state[t]["et"] + fee(state[t]["et"], 1) + fee(bid, 1) + state[t].get("rt", 3):
@@ -152,6 +165,9 @@ def run():
                     if rsn == "HARD_FLOOR" and state[t]["et"] >= 74 and spn > 0 and state[t]["sk"] > 0 and ((sd == "yes" and spn > state[t]["sk"]) or (sd == "no" and spn < state[t]["sk"])): rsn = None
                     if rsn:
                         pnl = (bid - state[t]["et"]) * q - fee(state[t]["et"], q) - fee(bid, q)
+                        if state[t].get("tp_oid"):
+                            try: cli.cancel_order(state[t]["tp_oid"])
+                            except Exception: pass
                         cli.place_order(t, sd, "sell", q, bid if rsn in ("TARGET_WIN", "RATCHET_WIN") else max(1, bid - 1))
                         open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "EXIT", "ticker": t, "reason": rsn, "side": sd, "qty": q, "entry": state[t]["et"], "exit": bid, "pnl": pnl}) + "\n")
                         print(f"[EXIT] {t} ({rsn}) | {state[t]['et']}c->{bid}c | PnL:{pnl:+.1f}c", flush=True)
@@ -178,7 +194,8 @@ def run():
                     md["vol"], md["regime"] = round(vp, 3), ("QUIET" if vp < 0.08 else ("TRENDING" if eg >= 0.12 else "CHOPPY"))
                     for m in sorted([x for x in mkt_map.values() if x.get("ticker", "").startswith(f"KX{c}") and 30 <= rem_sec(x) <= 3500], key=rem_sec)[:2]:
                         t, sk, rs = m.get("ticker"), float(m.get("floor_strike") or 0), rem_sec(m)
-                        if sk <= 0 or t in state or cd.get(t, 0) > now: continue
+                        if sk <= 0 or cd.get(t, 0) > now: continue
+                        if t in state and (state[t].get("pyr") or rem_s <= 180): continue
                         yb, ya, nb, na, obi = cta(cli.get_orderbook(t))
                         dur = 3600.0 if "1H" in t else 900.0
                         for sd, bid, ask in (("yes", yb, ya), ("no", nb, na)):
@@ -188,8 +205,10 @@ def run():
                             entry_px = (bid + 1) if spread >= 2 else ask
                             if entry_px + fee(entry_px, 1) + 1 > bal: continue
                             is_maker = entry_px < ask
-                            st = "LATE_LOCK" if (rs <= 150 and 78 <= entry_px <= 92) else ("MAKER_SCALP" if is_maker and 20 <= entry_px <= 78 else ("MOMENTUM" if 20 <= entry_px <= 78 else ""))
+                            if 68 <= entry_px <= 81 and not (rs <= 90 and abs(sp - sk) / sp >= 0.0012): continue
+                            st = "LATE_LOCK" if (rs <= 90 and 78 <= entry_px <= 92) else ("MAKER_SCALP" if is_maker and 20 <= entry_px < 68 else ("MOMENTUM" if 20 <= entry_px < 68 else ""))
                             if not st or not md.get("agree"): continue
+                            if t in state and (state[t]["sd"] != sd or bid < state[t]["et"] + 4): continue
                             z = ((sp - sk) / (sp * vp / 100.0 + 1e-6)) * (1 if sd == "yes" else -1)
                             fv = 100.0 * 0.5 * (1.0 + math.erf(z / math.sqrt(2.0 * (rs / dur + 0.01))))
                             ed = fv - entry_px
@@ -201,9 +220,9 @@ def run():
                             if best is None or score > best[0]: best = (score, ed, t, c, sd, sk, entry_px, fv, rs, st, obi, md, is_maker)
                 if best and not pend and len(pos) < 2:
                     score, ed, t, c, sd, sk, entry_px, fv, rs, st, obi, md, is_maker = best
-                    q_sz = 1 if bal < 500 else max(1, min(3, int((bal * 0.35) // (entry_px + 2))))
+                    q_sz = 1 if bal < 250 else max(1, min(3, int((bal * 0.35) // (entry_px + 2))))
                     if bal >= (entry_px + fee(entry_px, 1) + 1) * q_sz:
-                        ai_cfg = {"stop": 5, "ratchet": 2 if is_maker else 3, "target": min(96, entry_px + 5) if is_maker else 94}
+                        ai_cfg = {"stop": 5, "ratchet": 2, "target": 95}
                         res = cli.place_order(t, sd, "buy", q_sz, entry_px)
                         oid = res.get("order", {}).get("order_id") or res.get("order_id")
                         if oid:
