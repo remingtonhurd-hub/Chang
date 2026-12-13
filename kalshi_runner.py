@@ -350,6 +350,10 @@ def main():
                     lbal = 0.0; break
 
                 if now - lba >= 0.5:
+                if now - globals().get("_lhb", 0) >= 1.0:
+                    globals()["_lhb"] = now
+                    q_str = " ".join(f"{k}:{int(mkt_data.get(k,{}).get('sp',0))}" for k in COINS if mkt_data.get(k,{}).get('sp',0)>0)
+                    print(f"[TICK {time.strftime('%H:%M:%S')}] Bal:${bal/100:.2f} | Pos:{len(pos)} | {q_str}", flush=True)
                     mv = " ".join(f"{c}:{mkt_data[c]['sp']:.4f}" if c in ("XRP", "DOGE") else f"{c}:{int(round(mkt_data[c]['sp']))}" for c in COINS)
                     print(f"[TIME] Cash:${bal/100:.2f} | W:{wl[0]}/L:{wl[1]} ({wl[2]:+.0f}c) | {mv} | Pos:{len(pos)}", flush=True)
                     lba = now
