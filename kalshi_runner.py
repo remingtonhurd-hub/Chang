@@ -319,7 +319,7 @@ def main():
                     sp_hist[c].append(sp)
                     z = (sp - sk) / (sp * vol_pct / 100.0 + 1e-6) * (1 if sd == "yes" else -1)
                     fv = 100.0 * 0.5 * (1 + math.erf(z / math.sqrt(2 * (rem_s / 900.0 + 0.01))))
-                if ask < 42 or fv - ask < (3.5 if c == "BTC" else 1.8): continue
+                    if ask < 42 or fv - ask < (3.5 if c == "BTC" else 1.8): continue
 
                 # R/R Gate
                 rt_fee = fee(ask, 1) + fee(max(1, ask-10), 1)
