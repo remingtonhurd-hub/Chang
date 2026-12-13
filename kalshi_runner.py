@@ -6,7 +6,22 @@ from pathlib import Path
 from client import KalshiClient
 
 BASE = Path(__file__).resolve().parent
-CFG_PATH, LOG_PATH, PARAMS_PATH = BASE / "config.json", BASE / "trades.jsonl", BASE / "strategy_params.json"
+STRAT_CFG = {
+    "STRIKE_DEFEND_LATE":    {"min_ask": 60, "max_ask": 84, "min_edge": 2.2, "min_obi": 0.05, "stop": 4, "cushion": 3, "target": 94},
+    "THETA_HARVEST":         {"min_ask": 62, "max_ask": 78, "min_edge": 2.5, "min_obi": 0.04, "stop": 4, "cushion": 3, "target": 90},
+    "ACCEL_IMPULSE":         {"min_ask": 25, "max_ask": 78, "min_edge": 2.5, "min_obi": 0.25, "stop": 4, "cushion": 4, "target": 94},
+    "CROSS_TF_ARB":          {"min_ask": 30, "max_ask": 76, "min_edge": 4.2, "min_obi": 0.08, "stop": 3, "cushion": 3, "target": 88},
+    "MEAN_REVERSION":        {"min_ask": 25, "max_ask": 72, "min_edge": 2.5, "min_obi": 0.10, "stop": 3, "cushion": 3, "target": 86},
+    "MAKER_SPREAD_CAPTURE":  {"min_ask": 22, "max_ask": 78, "min_edge": 2.5, "min_obi": 0.05, "stop": 3, "cushion": 3, "target": 86},
+    "BTC_LEADER_SYMPATHY":   {"min_ask": 28, "max_ask": 78, "min_edge": 2.8, "min_obi": 0.06, "stop": 4, "cushion": 4, "target": 92},
+    "OBI_WALL_IMBALANCE":    {"min_ask": 25, "max_ask": 78, "min_edge": 2.0, "min_obi": 0.35, "stop": 3, "cushion": 3, "target": 88},
+    "DISCOUNT_VALUE_BOUNCE": {"min_ask": 20, "max_ask": 42, "min_edge": 5.0, "min_obi": 0.06, "stop": 4, "cushion": 4, "target": 85},
+    "EMA_CROSS_IGNITION":    {"min_ask": 30, "max_ask": 78, "min_edge": 2.2, "min_obi": 0.08, "stop": 5, "cushion": 4, "target": 93},
+    "VOLATILITY_SURGE":      {"min_ask": 25, "max_ask": 78, "min_edge": 3.5, "min_obi": 0.10, "stop": 5, "cushion": 5, "target": 95},
+    "1H_TREND_RIDER":        {"min_ask": 25, "max_ask": 82, "min_edge": 2.2, "min_obi": 0.06, "stop": 6, "cushion": 5, "target": 96},
+    "MOMENTUM_BREAKOUT":     {"min_ask": 30, "max_ask": 80, "min_edge": 2.5, "min_obi": 0.08, "stop": 5, "cushion": 4, "target": 94},
+    "RUNNER":                {"min_ask": 30, "max_ask": 82, "min_edge": 2.5, "min_obi": 0.08, "stop": 5, "cushion": 4, "target": 95},
+}
 COINS = ["BTC", "ETH", "SOL", "XRP", "DOGE"]
 DOT = chr(46)
 GEMINI_URL = f"https://generativelanguage{DOT}googleapis{DOT}com/v1beta/models/gemini-2.5-flash-lite:generateContent"
@@ -177,7 +192,6 @@ def run():
                     pend = None
                 last_data = get_market_data(COINS, last_data, pool)
                 btc = last_data.get("BTC", {})
-                sp_cfg = json.loads(PARAMS_PATH.read_text()) if PARAMS_PATH.exists() else {}
                 ac_set = set(sp_cfg.get("active_coins", ["ETH", "SOL", "DOGE"]))
                 best = None
                 for c in COINS:
@@ -194,15 +208,13 @@ def run():
                     if sk <= 0 or t in state or cd.get(t, 0) > now: continue
                     yb, ya, nb, na, obi = cta(cli.get_orderbook(t))
                     for sd, bid, ask in (("yes", yb, ya), ("no", nb, na)):
-                        if ask < 18 or ask > 78 or bid < 15 or (ask - bid) > 4: continue
-                        if not md.get("agree"): continue
-                        if t in state and (state[t]["sd"] != sd or bid < state[t]["et"] + 4): continue
+                        if not md.get("agree") or bid <= 0 or (ask - bid) > 4: continue
+                        if t in state and (state[t]["sd"] != sd or state[t]["et"] < 65 or bid < state[t]["et"] + 5): continue
                         entry_px = (bid + 1) if (ask - bid) >= 2 else ask
                         is_maker = entry_px < ask
                         z = ((sp - sk) / (sp * vp / 100.0 + 1e-6)) * (1 if sd == "yes" else -1)
                         fv = 100.0 * 0.5 * (1.0 + math.erf(z / math.sqrt(2.0 * (rs / (3600.0 if "1H" in t else 900.0) + 0.01))))
                         ed = fv - entry_px
-                        if ed < (1.5 if is_maker else 2.2): continue
                         rv, eu, ed_f = md.get("rsi", 50), md.get("e9", 0) > md.get("e21", 0), md.get("e9", 0) < md.get("e21", 0)
                         d1 = sp - md.get("psp", sp); d2 = md.get("psp", sp) - md.get("ppsp", sp)
                         vo = (sd == "yes" and d1 >= 0) or (sd == "no" and d1 <= 0)
@@ -211,20 +223,24 @@ def run():
                         bu = btc.get("e9", 0) > btc.get("e21", 0) and btc.get("rsi", 50) >= 56
                         bd = btc.get("e9", 0) < btc.get("e21", 0) and btc.get("rsi", 50) <= 44
                         card = ""
-                        if rs <= 180 and dc >= 0.0008 and entry_px >= 60 and ((sd == "yes" and obi >= 0.05) or (sd == "no" and obi <= -0.05)): card = "STRIKE_DEFEND_LATE"
-                        elif 180 < rs <= 420 and dc >= 0.0006 and 64 <= entry_px <= 78 and md.get("regime") == "CHOPPY": card = "THETA_HARVEST"
-                        elif acc and ed >= 2.5 and ((sd == "yes" and obi >= 0.25) or (sd == "no" and obi <= -0.25)): card = "ACCEL_IMPULSE"
-                        elif "15M" in t and ed >= 4.2 and vo and ((sd == "yes" and eu) or (sd == "no" and ed_f)): card = "CROSS_TF_ARB"
-                        elif md.get("regime") == "CHOPPY" and ((sd == "yes" and rv <= 30 and obi >= 0.10) or (sd == "no" and rv >= 70 and obi <= -0.10)): card = "MEAN_REVERSION"
-                        elif is_maker and (ask - bid) >= 2 and ed >= 2.5 and ((sd == "yes" and obi >= 0.05) or (sd == "no" and obi <= -0.05)): card = "MAKER_SPREAD_CAPTURE"
-                        elif c != "BTC" and ed >= 2.8 and ((sd == "yes" and bu and obi >= 0.05) or (sd == "no" and bd and obi <= -0.05)): card = "BTC_LEADER_SYMPATHY"
-                        elif vo and ed >= 2.0 and ((sd == "yes" and obi >= 0.35) or (sd == "no" and obi <= -0.35)): card = "OBI_WALL_IMBALANCE"
-                        elif 22 <= entry_px <= 42 and ed >= 5.0 and vo and ((sd == "yes" and eu) or (sd == "no" and ed_f)): card = "DISCOUNT_VALUE_BOUNCE"
-                        elif vo and ((sd == "yes" and eu and 51 <= rv <= 62 and obi >= 0.08) or (sd == "no" and ed_f and 38 <= rv <= 49 and obi <= -0.08)): card = "EMA_CROSS_IGNITION"
-                        elif vp >= 0.22 and vo and ed >= 3.5 and ((sd == "yes" and eu and obi >= 0.10) or (sd == "no" and ed_f and obi <= -0.10)): card = "VOLATILITY_SURGE"
-                        elif "1H" in t and rs >= 600 and vo and ((sd == "yes" and eu and rv >= 52 and obi >= 0.06) or (sd == "no" and ed_f and rv <= 48 and obi <= -0.06)): card = "1H_TREND_RIDER"
-                        elif vo and ((sd == "yes" and eu and rv >= 53 and obi >= 0.08) or (sd == "no" and ed_f and rv <= 47 and obi <= -0.08)) and (dc >= 0.0004 or ed >= 3.5): card = "MOMENTUM_BREAKOUT"
-                        if not card or ed < 3.0 or dc < 0.0005 or not ((sd == "yes" and obi >= 0.12) or (sd == "no" and obi <= -0.12)): continue
+                        if rs <= 180 and dc >= 0.0008: card = "STRIKE_DEFEND_LATE"
+                        elif 180 < rs <= 420 and dc >= 0.0006 and md.get("regime") == "CHOPPY": card = "THETA_HARVEST"
+                        elif acc: card = "ACCEL_IMPULSE"
+                        elif "15M" in t and vo and ((sd == "yes" and eu) or (sd == "no" and ed_f)): card = "CROSS_TF_ARB"
+                        elif md.get("regime") == "CHOPPY" and ((sd == "yes" and rv <= 30) or (sd == "no" and rv >= 70)): card = "MEAN_REVERSION"
+                        elif is_maker and (ask - bid) >= 2: card = "MAKER_SPREAD_CAPTURE"
+                        elif c != "BTC" and ((sd == "yes" and bu) or (sd == "no" and bd)): card = "BTC_LEADER_SYMPATHY"
+                        elif vo and abs(obi) >= 0.35: card = "OBI_WALL_IMBALANCE"
+                        elif 20 <= entry_px <= 42 and vo and ((sd == "yes" and eu) or (sd == "no" and ed_f)): card = "DISCOUNT_VALUE_BOUNCE"
+                        elif vo and ((sd == "yes" and eu and 51 <= rv <= 62) or (sd == "no" and ed_f and 38 <= rv <= 49)): card = "EMA_CROSS_IGNITION"
+                        elif vp >= 0.22 and vo and ((sd == "yes" and eu) or (sd == "no" and ed_f)): card = "VOLATILITY_SURGE"
+                        elif "1H" in t and rs >= 600 and vo and ((sd == "yes" and eu and rv >= 52) or (sd == "no" and ed_f and rv <= 48)): card = "1H_TREND_RIDER"
+                        elif vo and ((sd == "yes" and eu and rv >= 53) or (sd == "no" and ed_f and rv <= 47)) and dc >= 0.0004: card = "MOMENTUM_BREAKOUT"
+                        if not card: continue
+                        sc = STRAT_CFG[card]
+                        if not (sc["min_ask"] <= entry_px <= sc["max_ask"]): continue
+                        if ed < sc["min_edge"]: continue
+                        if not ((sd == "yes" and obi >= sc["min_obi"]) or (sd == "no" and obi <= -sc["min_obi"])): continue
                         c_hist = [json.loads(l) for l in open(LOG_PATH, errors="ignore") if f'"card": "{card}"' in l and '"EXIT"' in l] if LOG_PATH.exists() else []
                         c_bonus = 2.0 if (len(c_hist) >= 3 and sum(1 for x in c_hist if float(x.get("pnl", 0)) > 0) / len(c_hist) >= 0.65) else (-2.0 if (len(c_hist) >= 3 and sum(1 for x in c_hist if float(x.get("pnl", 0)) > 0) / len(c_hist) < 0.40) else 0.0)
                         mdc = dict(md); mdc["strat"] = card
