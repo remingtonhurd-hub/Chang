@@ -1,5 +1,5 @@
-Updated: Sun Dec 13 14:18:06 2026
-Proc: RUNNING | Exits: 312 (W:133/L:179) | Net: -639.0c
+Updated: Sun Dec 13 14:18:51 2026
+Proc: DOWN | Exits: 312 (W:133/L:179) | Net: -639.0c
 
 === RECENT EXITS ===
 RUNNER | STRIKE_LOSS | KXBTC15M-26DEC131130-30 | 45c->40c (-9.0c)

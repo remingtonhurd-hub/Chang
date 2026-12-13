@@ -165,7 +165,7 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
         f"Strategy Mode: {strat} | Tape Stats: {tape_all}\n"
         f"Recent Exits: {'; '.join(recent[-5:]) if recent else 'None'}"
     )
-    url = "https://generativelanguage." + "https://googleapis.com"
+    url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent"
     body = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.1, "maxOutputTokens": 90}}
     try:
         resp = requests.post(url, headers={"x-goog-api-key": key}, json=body, timeout=3.0).json()
