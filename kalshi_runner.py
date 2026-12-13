@@ -83,13 +83,15 @@ def run():
                         if state[t].get("tp_oid"):
                             try: cli.cancel_order(state[t]["tp_oid"])
                             except Exception: pass
-                        pnl = (bid - state[t]["et"]) * q - fee(state[t]["et"], q) - fee(bid, q)
-                        cli.place_order(t, sd, "sell", q, bid if rsn in ("TARGET_WIN", "RATCHET_WIN") else max(1, bid - 1))
-                        open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "EXIT", "ticker": t, "reason": rsn, "side": sd, "qty": q, "entry": state[t]["et"], "exit": bid, "pnl": pnl}) + chr(10))
-                        print(f"[EXIT] {t} ({rsn}) | {state[t]['et']}c->{bid}c | PnL:{pnl:+.1f}c", flush=True)
-                        cd[t] = now + 60
-                        state.pop(t, None)
-                        last_bal_t = 0.0
+                        sell_px = max(1, bid - 1)
+                        r_sell = cli.place_order(t, sd, "sell", q, sell_px)
+                        if r_sell.get("order") or r_sell.get("order_id"):
+                            pnl = (sell_px - state[t]["et"]) * q - fee(state[t]["et"], q) - fee(sell_px, q)
+                            open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "EXIT", "ticker": t, "reason": rsn, "side": sd, "qty": q, "entry": state[t]["et"], "exit": sell_px, "pnl": pnl}) + chr(10))
+                            print(f"[EXIT] {t} ({rsn}) | {state[t]['et']}c->{sell_px}c | PnL:{pnl:+.1f}c", flush=True)
+                            cd[t] = now + 60
+                            state.pop(t, None)
+                            last_bal_t = 0.0
 
                 for k in list(state):
                     if k not in act:
