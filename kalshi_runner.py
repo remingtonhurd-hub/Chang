@@ -274,9 +274,9 @@ def main():
 
                     state[t]["pk"] = max(state[t]["pk"], bid); gn = state[t]["pk"] - state[t]["et"]
                     need_c = fee(state[t]["et"], 1) + fee(bid, 1) + 2
-                    state[t]["gt"] = st.get("gt") or (now if gn >= need_c + 3 else None)
+                    state[t]["gt"] = state[t].get("gt") or (now if gn >= need_c + 3 else None)
                     if state[t]["gt"]: state[t]["fl"] = max(state[t]["fl"], state[t]["et"] + need_c + 1, state[t]["pk"] - 2)
-                    sp_now = mkt_data.get(state[t]["c"], {}).get("sp", 0)
+                    sp_now = (mkt_data.get(state[t]["c"]) or {}).get("sp", 0)
                     safe_win = rem_s <= 75 and bid >= 88 and sp_now > 0 and state[t]["sk"] > 0 and ((sd == "yes" and sp_now >= state[t]["sk"] * 1.0015) or (sd == "no" and sp_now <= state[t]["sk"] * 0.9985))
                     
                     m_mode = (state.get(t) or {}).get("mode", "RUNNER"); rsn = ("SCALP_WIN" if (m_mode == "MICRO_SCALP" and bid >= state[t]["et"] + 4) else "SCALP_STOP" if (m_mode == "MICRO_SCALP" and bid <= state[t]["et"] - 3) else "TARGET_97C" if bid >= 97 else "RATCHET_WIN" if state[t]["gt"] and bid <= state[t]["fl"] else "STRIKE_LOSS" if (sp_now > 0 and state[t]["sk"] > 0 and ((sd == "yes" and sp_now < state[t]["sk"]) or (sd == "no" and sp_now > state[t]["sk"])) and bid <= state[t]["et"] - 5) else "HARD_FLOOR" if bid <= state[t]["et"] - 6 else "TIME_OUT" if (rem_s <= 45 and not safe_win) else None)
