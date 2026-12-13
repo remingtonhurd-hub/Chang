@@ -239,11 +239,11 @@ def main():
                 if pend:
                     if any(p.get("ticker") == pend["t"] for p in pos):
                         t, sd, px, pq = pend["t"], pend["sd"], pend["px"], pend["q"]
-                        state[t] = {"c": pend["c"], "sd": sd, "sk": pend.get("sk", 0), "mode": pend.get("mode", "ACTIVE"), "et": px, "q": pq, "pk": px, "fl": px - 6, "gt": None}
+                        st = {"c": pend["c"], "sd": sd, "sk": pend.get("sk", 0), "mode": pend.get("mode", "ACTIVE"), "et": px, "q": pq, "pk": px, "fl": px - 6, "gt": None}
                         fills.append((t, sd, px))
                         with open(LOG_PATH, "a") as f:
-                            f.write(json.dumps({"ts": now, "event": "FILL", "ticker": t, "side": sd, "qty": pq, "entry": px, "mode": state[t]["mode"]}) + "\n")
-                        print(f"[FILL][{state[t]['mode']}] {t} ({sd.upper()}) {pq}x @{px}c", flush=True)
+                            f.write(json.dumps({"ts": now, "event": "FILL", "ticker": t, "side": sd, "qty": pq, "entry": px, "mode": st["mode"]}) + "\n")
+                        print(f"[FILL][{st['mode']}] {t} ({sd.upper()}) {pq}x @{px}c", flush=True)
                         pend, lbal = None, 0.0
                     elif now - pend["ts"] > 4:
                         try: api.cancel_order(pend["id"])
