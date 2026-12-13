@@ -144,13 +144,24 @@ def run():
                             print(f"[FILL] {t} ({sd.upper()}) {q}x @{ep}c | S:{state[t]['fl']}c R:+{state[t]['rt']}c T:{state[t]['tp']}c", flush=True)
                             pend, last_bal_t = None, 0.0
                     state[t]["pk"] = max(state[t]["pk"], bid)
-                    min_win_px = state[t]["et"] + fee(state[t]["et"], 1) + fee(bid, 1) + 4
+                    min_win_px = state[t]["et"] + fee(state[t]["et"], 1) + fee(bid, 1) + state[t].get("rt", 4)
                     if state[t]["pk"] >= min_win_px + 2:
                         state[t]["fl"] = max(state[t]["fl"], min_win_px, state[t]["pk"] - 2)
                         if not state[t]["gt"]: state[t]["gt"] = now
-                    spn = last_data.get(ca, {}).get("sp", 0)
-                    rsn = "TARGET_WIN" if bid >= state[t].get("tp", 94) else ("RATCHET_WIN" if state[t]["gt"] and bid <= state[t]["fl"] else ("STRIKE_LOSS" if spn > 0 and state[t]["sk"] > 0 and ((sd == "yes" and spn < state[t]["sk"]) or (sd == "no" and spn > state[t]["sk"])) and bid <= state[t]["et"] - 5 else ("HARD_FLOOR" if bid <= state[t]["et"] - 6 else None)))
-                    if rsn == "HARD_FLOOR" and state[t]["et"] >= 74 and spn > 0 and state[t]["sk"] > 0 and ((sd == "yes" and spn > state[t]["sk"]) or (sd == "no" and spn < state[t]["sk"])): rsn = None
+                    mom_up = (sd == "yes" and last_md.get(ca, {}).get("e9", 0) > last_md.get(ca, {}).get("e21", 0)) or (sd == "no" and last_md.get(ca, {}).get("e9", 0) < last_md.get(ca, {}).get("e21", 0))
+                    if state[t].get("card") != "RUNNER" and state[t]["pk"] >= state[t]["et"] + 6 and mom_up:
+                        if state[t].get("tp_oid"):
+                            try: cli.cancel_order(state[t]["tp_oid"])
+                            except Exception: pass
+                        state[t].update({"card": "RUNNER", "tp": 95, "tp_oid": None})
+                        print(f"[HANDOFF -> RUNNER] {t} ({sd.upper()}) | Floor:{state[t]['fl']}c -> Target:95c", flush=True)
+                    spn = last_md.get(ca, {}).get("sp", 0)
+                    wrong_side = spn > 0 and state[t]["sk"] > 0 and ((sd == "yes" and spn < state[t]["sk"]) or (sd == "no" and spn > state[t]["sk"]))
+                    rsn = None
+                    if ("15M" in t and rem_sec(mkt_map.get(t, {})) <= 75): rsn = "PRE_EXP_EXIT"
+                    elif bid >= state[t]["tp"]: rsn = "TARGET_WIN"
+                    elif state[t]["gt"] and bid <= state[t]["fl"]: rsn = "RATCHET_WIN"
+                    elif wrong_side and bid <= state[t]["fl"]: rsn = "STRIKE_BREAK"
                     if rsn:
                         pnl = (bid - state[t]["et"]) * q - fee(state[t]["et"], q) - fee(bid, q)
                         cli.place_order(t, sd, "sell", q, bid if rsn in ("TARGET_WIN", "RATCHET_WIN") else max(1, bid - 1))
@@ -213,7 +224,7 @@ def run():
                         elif vp >= 0.22 and vo and ed >= 3.5 and ((sd == "yes" and eu and obi >= 0.10) or (sd == "no" and ed_f and obi <= -0.10)): card = "VOLATILITY_SURGE"
                         elif "1H" in t and rs >= 600 and vo and ((sd == "yes" and eu and rv >= 52 and obi >= 0.06) or (sd == "no" and ed_f and rv <= 48 and obi <= -0.06)): card = "1H_TREND_RIDER"
                         elif vo and ((sd == "yes" and eu and rv >= 53 and obi >= 0.08) or (sd == "no" and ed_f and rv <= 47 and obi <= -0.08)) and (dc >= 0.0004 or ed >= 3.5): card = "MOMENTUM_BREAKOUT"
-                        if not card: continue
+                        if not card or ed < 3.0 or dc < 0.0005 or not ((sd == "yes" and obi >= 0.12) or (sd == "no" and obi <= -0.12)): continue
                         c_hist = [json.loads(l) for l in open(LOG_PATH, errors="ignore") if f'"card": "{card}"' in l and '"EXIT"' in l] if LOG_PATH.exists() else []
                         c_bonus = 2.0 if (len(c_hist) >= 3 and sum(1 for x in c_hist if float(x.get("pnl", 0)) > 0) / len(c_hist) >= 0.65) else (-2.0 if (len(c_hist) >= 3 and sum(1 for x in c_hist if float(x.get("pnl", 0)) > 0) / len(c_hist) < 0.40) else 0.0)
                         mdc = dict(md); mdc["strat"] = card
