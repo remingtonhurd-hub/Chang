@@ -143,37 +143,54 @@ def build_tape_summary(log_path, coin, side, ask):
 def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
-        return True, "NO_KEY"
+        return True, "NO_KEY", {"stop": 6, "ratchet": 3, "target": 95}
     recent = []
     try:
-        if log_path.exists():
-            for ln in log_path.open("r", errors="ignore").readlines()[-25:]:
+        if os.path.exists(log_path):
+            for ln in open(log_path, errors="ignore").readlines()[-25:]:
                 d = json.loads(ln)
                 if d.get("event") == "EXIT":
-                    recent.append(f"{d.get('ticker')} {d.get('reason')} {d.get('pnl',0):+.0f}c")
+                    recent.append(f"{d.get('ticker')} ({d.get('reason')}) {d.get('pnl',0):+.0f}c")
     except Exception:
         pass
     tape_all = build_tape_summary(log_path, coin, side, ask)
     strat = md.get("strat", "RUNNER")
-    regime = md.get("regime", "CHOPPY")
     prompt = (
-        f"Active, high-frequency Kalshi 15m crypto binary trader. Do NOT veto a setup because of prior 15m window losses if current FV > Ask by >= 1.5c. Your default action is APPROVE whenever FV > Ask (positive mathematical edge) unless spot price is actively crashing away from strike. Reply ONLY 'APPROVE: <reason>' or 'VETO: <reason>'.\n"
-        f"Ticker: {ticker} | Coin: {coin} | Side: {(side or "").upper()} @ {ask}c (FV: {fv:.1f}c) | Time Left: {int(rem_s)}s\n"
-        f"Spot: {md.get('sp',0):.4f} | EMA9/21: {md.get('e9',0):.4f}/{md.get('e21',0):.4f} | RSI: {md.get('rsi',50):.1f} | OBI: {obi:.2f}\n"
-        f"BTC: {btc.get('sp',0):.0f} (EMA9/21: {btc.get('e9',0):.0f}/{btc.get('e21',0):.0f})\n"
-        f"Market Regime: {regime} | Strategy Mode: {strat} | Full Tape: {tape_all}\n"
-        f"Recent Exits: {' '.join(recent[-5:]) if recent else 'None'}\n"
-        f"(1) YES needs EMA9 > EMA21 by >=0.08% & RSI 50-76; NO needs EMA9 < EMA21 by >=0.08% & RSI 24-50, matching BTC trend. "
-        f"(3) VETO if time left < 300s, OBI < 0.03, or (coin lost last 2 exits AND abs(vel) < 0.02 and abs(obi) < 0.10)."
+        f"Kalshi 15m crypto binary trader. Decide custom entry AND custom per-trade exit parameters using live tick data + historical tape stats.
+"
+        f"Reply ONLY valid JSON: {{\"ok\": true/false, \"stop\": int(4..8), \"ratchet\": int(2..5), \"target\": int(88..97), \"reason\": \"short note\"}}
+"
+        f"Rules: Set tighter stop (4-5c) & faster ratchet (2-3c) in CHOPPY/low-rem_s (<240s) or weak stats; wider stop (6-8c), ratchet (4-5c) & target (94-97c) in TRENDING/strong OBI (>0.25) & strong stats.
+"
+        f"Ticker: {ticker} | Coin: {coin} | Side: {side.upper()} @ {ask}c (FV: {fv:.1f}c) | Time Left: {int(rem_s)}s
+"
+        f"Spot: {md.get('sp',0)} | EMA9/21: {md.get('e9',0)}/{md.get('e21',0)} | Vol: {md.get('vol',0)}% | RSI: {md.get('rsi',50):.1f} | OBI: {obi:.2f}
+"
+        f"BTC: {btc.get('sp',0)} (EMA9/21: {btc.get('e9',0)}/{btc.get('e21',0)}) | Regime: {md.get('regime','CHOPPY')}
+"
+        f"Strategy Mode: {strat} | Tape Stats: {tape_all}
+"
+        f"Recent Exits: {'; '.join(recent[-5:]) if recent else 'None'}"
     )
-    ep = "https://" + "generativelanguage" + "." + "googleapis.com" + "/v1beta/models/gemini-3.5-flash-lite:generateContent"
-    body = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.1, "maxOutputTokens": 60}}
+    url = "https://googleapis.com"
+    body = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.1, "maxOutputTokens": 90}}
     try:
-        resp = requests.post(ep, headers={"x-goog-api-key": key}, json=body, timeout=3.0).json()
-        txt = resp["candidates"][0]["content"]["parts"][0]["text"].strip()
-        return txt.upper().startswith("APPROVE"), txt[:90]
+        resp = requests.post(url, headers={"x-goog-api-key": key}, json=body, timeout=3.0).json()
+        raw = resp["candidates"][0]["content"]["parts"][0]["text"].strip()
+        m_j = re.search(r"\{.*\}", raw, re.DOTALL)
+        if m_j:
+            d_ai = json.loads(m_j.group(0))
+            ok = bool(d_ai.get("ok", False))
+            cfg = {
+                "stop": max(4, min(8, int(d_ai.get("stop", 6)))),
+                "ratchet": max(2, min(5, int(d_ai.get("ratchet", 3)))),
+                "target": max(88, min(97, int(d_ai.get("target", 95))))
+            }
+            rsn = f"{str(d_ai.get('reason',''))[:55]} [S:{cfg['stop']}c R:+{cfg['ratchet']}c T:{cfg['target']}c]"
+            return ok, rsn, cfg
+        return raw.upper().startswith("APPROVE"), raw[:90], {"stop": 6, "ratchet": 3, "target": 95}
     except Exception as e:
-        return True, f"AI_FALLBACK({type(e).__name__})"
+        return True, f"AI_FALLBACK({type(e).__name__})", {"stop": 6, "ratchet": 3, "target": 95}
 
 def auto_hint(err, tb=""):
     m = re.search(r'kalshi_runner\.py", line (\d+)', tb or "")
@@ -266,16 +283,16 @@ def main():
                     yb, ya, nb, na, _ = qts(obs.get(t, {})); bid = yb if sd == "yes" else nb
                     if bid <= 0: continue
                     coin_a = next((x for x in COINS if x in t.upper()), t.split("-")[0])
-                    if not state.get(t): state[t] = {"c": coin_a, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": "RUNNER", "et": bid, "q": q, "pk": bid, "fl": bid - (json.loads(open("strategy_params.json").read()).get("stop_cents", 9) if os.path.exists("strategy_params.json") else 9), "gt": None}
+                    if not state.get(t): _ac = (pend or {}).get("ai_cfg") or {}; state[t] = {"c": coin_a, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": (pend or {}).get("mode", "RUNNER"), "et": bid, "q": q, "pk": bid, "fl": bid - _ac.get("stop", 6), "rt": _ac.get("ratchet", 3), "tp": _ac.get("target", 95), "gt": None}
 
                     state[t]["pk"] = max(state[t]["pk"], bid); gn = state[t]["pk"] - state[t]["et"]
-                    need_c = fee(state[t]["et"], 1) + fee(bid, 1) + 2
+                    need_c = fee(state[t]["et"], 1) + fee(bid, 1) + state[t].get("rt", 3)
                     state[t]["gt"] = state[t].get("gt") or (now if gn >= need_c + 3 else None)
                     if state[t]["gt"]: state[t]["fl"] = max(state[t]["fl"], state[t]["et"] + need_c + 1, state[t]["pk"] - 2)
                     sp_now = (mkt_data.get(state[t]["c"]) or {}).get("sp", 0)
                     safe_win = rem_s <= 75 and bid >= 88 and sp_now > 0 and state[t]["sk"] > 0 and ((sd == "yes" and sp_now >= state[t]["sk"] * 1.0015) or (sd == "no" and sp_now <= state[t]["sk"] * 0.9985))
                     
-                    m_mode = (state.get(t) or {}).get("mode", "RUNNER"); rsn = ("SCALP_WIN" if (m_mode == "MICRO_SCALP" and bid >= state[t]["et"] + 4) else "SCALP_STOP" if (m_mode == "MICRO_SCALP" and bid <= state[t]["et"] - 3) else "TARGET_97C" if bid >= 97 else "RATCHET_WIN" if state[t]["gt"] and bid <= state[t]["fl"] else "STRIKE_LOSS" if (sp_now > 0 and state[t]["sk"] > 0 and ((sd == "yes" and sp_now < state[t]["sk"]) or (sd == "no" and sp_now > state[t]["sk"])) and bid <= state[t]["et"] - 5) else "HARD_FLOOR" if bid <= state[t]["et"] - 6 else "TIME_OUT" if (rem_s <= 45 and not safe_win) else None)
+                    m_mode = (state.get(t) or {}).get("mode", "RUNNER"); rsn = ("SCALP_WIN" if (m_mode == "MICRO_SCALP" and bid >= state[t]["et"] + 4) else "SCALP_STOP" if (m_mode == "MICRO_SCALP" and bid <= state[t]["et"] - 3) else "TARGET_97C" if bid >= state[t].get("tp", 95) else "RATCHET_WIN" if state[t]["gt"] and bid <= state[t]["fl"] else "STRIKE_LOSS" if (sp_now > 0 and state[t]["sk"] > 0 and ((sd == "yes" and sp_now < state[t]["sk"]) or (sd == "no" and sp_now > state[t]["sk"])) and bid <= state[t]["et"] - 5) else "HARD_FLOOR" if bid <= state[t]["et"] - 6 else "TIME_OUT" if (rem_s <= 45 and not safe_win) else None)
                     _on_win_side = (sd == "yes" and sp_now > state[t]["sk"]) or (sd == "no" and sp_now < state[t]["sk"])
                     if rsn == "HARD_FLOOR" and state[t]["et"] >= 74 and _on_win_side: rsn = None
                     _on_win_side = (sd == "yes" and sp_now > state[t]["sk"]) or (sd == "no" and sp_now < state[t]["sk"])
@@ -360,7 +377,7 @@ def main():
                     # if ask < _sp.get("min_ask", 38) or ask > _mx: continue  # Unblocked all strategy ranges
                     if fv - ask < (_sp.get("btc_edge", 2.0) if c == "BTC" else _sp.get("alt_edge", 0.8)): continue
                     if sd not in ("yes", "no"): continue
-                    ok_ai, rsn_ai = ai_gatekeeper(t, c, sd, ask, fv, rem_s, md, btc, obi, LOG_PATH)
+                    ok_ai, rsn_ai, ai_cfg = ai_gatekeeper(t, c, sd, ask, fv, rem_s, md, btc, obi, LOG_PATH)
                     if not ok_ai:
                         print(f"[AI VETO] {t} ({(sd or "").upper()}) @{ask}c | {rsn_ai}", flush=True)
                         cd[t] = now + 15
@@ -369,7 +386,7 @@ def main():
                     r = api.place_order(t, sd, "buy", q_sz, ask)
                     oid = r.get("order", {}).get("order_id") or r.get("order_id") or r.get("id")
                     if oid:
-                        pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": md.get("strat", "RUNNER"), "px": ask, "q": q_sz, "ts": now}
+                        pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": md.get("strat", "RUNNER"), "px": ask, "q": q_sz, "ts": now, "ai_cfg": ai_cfg}
                         globals()["_ltrade_ts"] = now
                         print(f"[BUY] {t} ({(sd or "").upper()}) {q_sz}x @{ask}c | FV:{fv:.1f} | RSI:{md['rsi']:.1f}", flush=True)
                         lbal = 0.0; break
