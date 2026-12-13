@@ -6,6 +6,7 @@ from pathlib import Path
 from client import KalshiClient
 
 BASE = Path(__file__).resolve().parent
+CFG_PATH, LOG_PATH = BASE / "config.json", BASE / "trades.jsonl"
 STRAT_CFG = {
     "STRIKE_DEFEND_LATE":    {"min_ask": 60, "max_ask": 84, "min_edge": 2.2, "min_obi": 0.05, "stop": 4, "cushion": 3, "target": 94},
     "THETA_HARVEST":         {"min_ask": 62, "max_ask": 78, "min_edge": 2.5, "min_obi": 0.04, "stop": 4, "cushion": 3, "target": 90},
