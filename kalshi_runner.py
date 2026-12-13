@@ -317,8 +317,8 @@ def main():
                         if sd == "yes" and (btc["e9"] < btc["e21"] or btc["sp"] < btc.get("prev_sp", btc["sp"])): continue
                         if sd == "no" and (btc["e9"] > btc["e21"] or btc["sp"] > btc.get("prev_sp", btc["sp"])): continue
                     
-                    if sd == "yes" and not (md["e9"] > md["e21"] and 42 <= md["rsi"] <= 85): continue
-                    if sd == "no" and not (md["e9"] < md["e21"] and 15 <= md["rsi"] <= 58): continue
+                    if sd == "yes" and not (40 <= md["rsi"] <= 85): continue
+                    if sd == "no" and not (15 <= md["rsi"] <= 60): continue
 
                     # Fair Value Mispricing
                     vol_pct = (max(sp_hist[c]) - min(sp_hist[c]))/sp * 100.0 if len(sp_hist[c]) >= 4 else 0.15
