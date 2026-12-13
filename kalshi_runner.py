@@ -138,7 +138,7 @@ def build_tape_summary(log_path, coin, side, ask):
     c_ex = [e for e in exits if coin in e.get("ticker", "").upper()]
     s_ex = [e for e in exits if e.get("side") == side]
     t_ex = [e for e in exits if (int(e.get("entry", 0)) // 10) == (ask // 10)]
-    return f"All:{st_str(exits)} | {coin}:{st_str(c_ex)} | {side.upper()}:{st_str(s_ex)} | {ask//10*10}s:{st_str(t_ex)}"
+    return f"All:{st_str(exits)} | {coin}:{st_str(c_ex)} | {(side or "").upper()}:{st_str(s_ex)} | {ask//10*10}s:{st_str(t_ex)}"
 
 def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
     key = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -157,8 +157,8 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
     strat = md.get("strat", "RUNNER")
     regime = md.get("regime", "CHOPPY")
     prompt = (
-        f"Strict Kalshi 15m crypto binary trade gatekeeper. Reply ONLY 'APPROVE: <reason>' or 'VETO: <reason>'.\n"
-        f"Ticker: {ticker} | Coin: {coin} | Side: {side.upper()} @ {ask}c (FV: {fv:.1f}c) | Time Left: {int(rem_s)}s\n"
+        f"Active, high-frequency Kalshi 15m crypto binary trader. Your default action is APPROVE whenever FV > Ask (positive mathematical edge) unless spot price is actively crashing away from strike. Reply ONLY 'APPROVE: <reason>' or 'VETO: <reason>'.\n"
+        f"Ticker: {ticker} | Coin: {coin} | Side: {(side or "").upper()} @ {ask}c (FV: {fv:.1f}c) | Time Left: {int(rem_s)}s\n"
         f"Spot: {md.get('sp',0):.4f} | EMA9/21: {md.get('e9',0):.4f}/{md.get('e21',0):.4f} | RSI: {md.get('rsi',50):.1f} | OBI: {obi:.2f}\n"
         f"BTC: {btc.get('sp',0):.0f} (EMA9/21: {btc.get('e9',0):.0f}/{btc.get('e21',0):.0f})\n"
         f"Market Regime: {regime} | Strategy Mode: {strat} | Full Tape: {tape_all}\n"
