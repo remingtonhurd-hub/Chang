@@ -272,7 +272,7 @@ def main():
                     st = state.get(t)
                     if not st:
                         coin_a = next((x for x in COINS if x in t.upper()), t.split("-")[0])
-                        st = state[t] = {"c": coin_a, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": md.get("strat", "RUNNER"), "et": bid, "q": q, "pk": bid, "fl": bid - 11, "gt": None}
+                    st = state[t] = {"c": coin_a, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": "RUNNER", "et": bid, "q": q, "pk": bid, "fl": bid - 11, "gt": None}
 
                 st["pk"] = max(st["pk"], bid); gn = st["pk"] - st["et"]
                 need_c = fee(st["et"], 1) + fee(bid, 1) + 2
