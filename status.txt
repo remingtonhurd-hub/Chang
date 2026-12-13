@@ -1,5 +1,5 @@
-Updated: Sun Dec 13 09:24:24 2026
-Proc: DOWN | Exits: 281 (W:127/L:154) | Net: -452.0c
+Updated: Sun Dec 13 09:25:26 2026
+Proc: RUNNING | Exits: 281 (W:127/L:154) | Net: -452.0c
 
 === RECENT EXITS ===
 RUNNER | STRIKE_LOSS | KXETH15M-26DEC130700-00 | 44c->39c (-9.0c)
