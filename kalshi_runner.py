@@ -156,20 +156,13 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
     tape_all = build_tape_summary(log_path, coin, side, ask)
     strat = md.get("strat", "RUNNER")
     prompt = (
-        "Kalshi 15m crypto binary trader. Decide custom entry AND custom per-trade exit parameters using live tick data + historical tape stats.
-"
-        "Reply ONLY valid JSON: {\"ok\": true/false, \"stop\": int(4..8), \"ratchet\": int(2..5), \"target\": int(88..97), \"reason\": \"short note\"}
-"
-        "Rules: Set tighter stop (4-5c) & faster ratchet (2-3c) in CHOPPY/low-rem_s (<240s) or weak stats; wider stop (6-8c), ratchet (4-5c) & target (94-97c) in TRENDING/strong OBI (>0.25) & strong stats.
-"
-        f"Ticker: {ticker} | Coin: {coin} | Side: {side.upper()} @ {ask}c (FV: {fv:.1f}c) | Time Left: {int(rem_s)}s
-"
-        f"Spot: {md.get('sp',0)} | EMA9/21: {md.get('e9',0)}/{md.get('e21',0)} | Vol: {md.get('vol',0)}% | RSI: {md.get('rsi',50):.1f} | OBI: {obi:.2f}
-"
-        f"BTC: {btc.get('sp',0)} (EMA9/21: {btc.get('e9',0)}/{btc.get('e21',0)}) | Regime: {md.get('regime','CHOPPY')}
-"
-        f"Strategy Mode: {strat} | Tape Stats: {tape_all}
-"
+        "Kalshi 15m crypto binary trader. Decide custom entry AND custom per-trade exit parameters using live tick data + historical tape stats.\n"
+        "Reply ONLY valid JSON: {\"ok\": true/false, \"stop\": int(4..8), \"ratchet\": int(2..5), \"target\": int(88..97), \"reason\": \"short note\"}\n"
+        "Rules: Set tighter stop (4-5c) & faster ratchet (2-3c) in CHOPPY/low-rem_s (<240s) or weak stats; wider stop (6-8c), ratchet (4-5c) & target (94-97c) in TRENDING/strong OBI (>0.25) & strong stats.\n"
+        f"Ticker: {ticker} | Coin: {coin} | Side: {side.upper()} @ {ask}c (FV: {fv:.1f}c) | Time Left: {int(rem_s)}s\n"
+        f"Spot: {md.get('sp',0)} | EMA9/21: {md.get('e9',0)}/{md.get('e21',0)} | Vol: {md.get('vol',0)}% | RSI: {md.get('rsi',50):.1f} | OBI: {obi:.2f}\n"
+        f"BTC: {btc.get('sp',0)} (EMA9/21: {btc.get('e9',0)}/{btc.get('e21',0)}) | Regime: {md.get('regime','CHOPPY')}\n"
+        f"Strategy Mode: {strat} | Tape Stats: {tape_all}\n"
         f"Recent Exits: {'; '.join(recent[-5:]) if recent else 'None'}"
     )
     url = "https://googleapis.com"
