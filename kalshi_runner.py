@@ -157,7 +157,7 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi, log_path):
     strat = md.get("strat", "RUNNER")
     regime = md.get("regime", "CHOPPY")
     prompt = (
-        f"Active, high-frequency Kalshi 15m crypto binary trader. Your default action is APPROVE whenever FV > Ask (positive mathematical edge) unless spot price is actively crashing away from strike. Reply ONLY 'APPROVE: <reason>' or 'VETO: <reason>'.\n"
+        f"Active, high-frequency Kalshi 15m crypto binary trader. Do NOT veto a setup because of prior 15m window losses if current FV > Ask by >= 1.5c. Your default action is APPROVE whenever FV > Ask (positive mathematical edge) unless spot price is actively crashing away from strike. Reply ONLY 'APPROVE: <reason>' or 'VETO: <reason>'.\n"
         f"Ticker: {ticker} | Coin: {coin} | Side: {(side or "").upper()} @ {ask}c (FV: {fv:.1f}c) | Time Left: {int(rem_s)}s\n"
         f"Spot: {md.get('sp',0):.4f} | EMA9/21: {md.get('e9',0):.4f}/{md.get('e21',0):.4f} | RSI: {md.get('rsi',50):.1f} | OBI: {obi:.2f}\n"
         f"BTC: {btc.get('sp',0):.0f} (EMA9/21: {btc.get('e9',0):.0f}/{btc.get('e21',0):.0f})\n"
@@ -343,7 +343,8 @@ def main():
                     md["regime"] = "QUIET" if vol_pct < 0.08 else ("TRENDING" if ema_gap >= 0.12 else "CHOPPY")
                     _sp = json.loads(open("strategy_params.json").read()) if os.path.exists("strategy_params.json") else {}
                     if c not in _sp.get("active_coins", COINS): continue
-                    if ask < _sp.get("min_ask", 38) or ask > _sp.get("max_ask", 82): continue
+                    _mx = 91 if (rem_s <= 240 and fv - ask >= 2.0) else _sp.get("max_ask", 86)
+                    if ask < _sp.get("min_ask", 38) or ask > _mx: continue
                     if fv - ask < (_sp.get("btc_edge", 2.0) if c == "BTC" else _sp.get("alt_edge", 0.8)): continue
                     if sd not in ("yes", "no"): continue
                     ok_ai, rsn_ai = ai_gatekeeper(t, c, sd, ask, fv, rem_s, md, btc, obi, LOG_PATH)
