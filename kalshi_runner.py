@@ -357,6 +357,7 @@ def main():
                     oid = r.get("order", {}).get("order_id") or r.get("order_id") or r.get("id")
                     if oid:
                         pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": md.get("strat", "RUNNER"), "px": ask, "q": q_sz, "ts": now}
+                        globals()["_ltrade_ts"] = now
                         print(f"[BUY] {t} ({(sd or "").upper()}) {q_sz}x @{ask}c | FV:{fv:.1f} | RSI:{md['rsi']:.1f}", flush=True)
                         lbal = 0.0; break
 
@@ -369,12 +370,16 @@ def main():
                 if now - globals().get("_ladapt", 0) >= 2.0 and os.path.exists("strategy_params.json"):
                     globals()["_ladapt"] = now
                     try:
-                        _cur_p = json.loads(open("strategy_params.json").read())
-                        _b_md = mkt_data.get("BTC") or {}
-                        _v = float(_b_md.get("vol", 0.08))
-                        _cur_p["ratchet_add"] = 2 if _v < 0.12 else 3
-                        _cur_p["trail_cents"] = 1 if _v < 0.08 else 2
-                        open("strategy_params.json", "w").write(json.dumps(_cur_p, indent=2) + "\n")
+                        _cp = json.loads(open("strategy_params.json").read())
+                        _v = float((mkt_data.get("BTC") or {}).get("vol", 0.08))
+                        _idle = now - globals().get("_ltrade_ts", now - 25)
+                        _cp["min_ask"] = 34 if _idle > 20 else 42
+                        _cp["btc_edge"] = 0.8 if _idle > 20 else 1.3
+                        _cp["alt_edge"] = 0.2 if _idle > 20 else 0.4
+                        _cp["rr_min"] = 0.22 if _idle > 20 else 0.30
+                        _cp["ratchet_add"] = 2
+                        _cp["trail_cents"] = 1 if _v < 0.10 else 2
+                        open("strategy_params.json", "w").write(json.dumps(_cp, indent=2) + "\n")
                     except Exception: pass
                 if now - lba >= 0.5:
                     q_str = " ".join(f"{k}:{int(mkt_data.get(k,{}).get('sp',0))}" for k in COINS if mkt_data.get(k,{}).get('sp',0)>0)
