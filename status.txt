@@ -1,8 +1,10 @@
-Updated: Mon Dec 14 08:01:43 2026
-Proc: RUNNING | Exits: 1 (W:0/L:1) | Net: -26.0c
+Updated: Mon Dec 14 08:02:45 2026
+Proc: RUNNING | Exits: 3 (W:1/L:2) | Net: -39.0c
 
 === RECENT EXITS ===
 ? | HARD_FLOOR | KXXRP15M-26DEC140815-15 | 59c->50c (-26.0c)
+? | HARD_FLOOR | KXDOGE15M-26DEC140815-15 | 55c->41c (-18.0c)
+? | RATCHET_WIN | KXSOL15M-26DEC140815-15 | 55c->64c (+5.0c)
 
 === LOG TAIL ===
 [TIME] Cash:$2.49 | BTC:47728 ETH:1466 SOL:58 XRP:0.7833 DOGE:0.0477 | Pos:0
