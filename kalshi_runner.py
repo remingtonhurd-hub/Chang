@@ -267,7 +267,9 @@ def run():
                         c_hist = [json.loads(l) for l in open(LOG_PATH, errors="ignore") if f'"card": "{card}"' in l and '"EXIT"' in l] if LOG_PATH.exists() else []
                         c_bonus = 2.0 if (len(c_hist) >= 3 and sum(1 for x in c_hist if float(x.get("pnl", 0)) > 0) / len(c_hist) >= 0.65) else (-2.0 if (len(c_hist) >= 3 and sum(1 for x in c_hist if float(x.get("pnl", 0)) > 0) / len(c_hist) < 0.40) else 0.0)
                         mdc = dict(md); mdc["strat"] = card
-                        score = ed + (1.5 if is_maker else 0.0) + c_bonus
+                        s_hist = [json.loads(l) for l in open(LOG_PATH, errors="ignore") if f'"strat": "{card}"' in l and '"EXIT"' in l] if LOG_PATH.exists() else []
+                        s_bonus = 2.5 if (len(s_hist) >= 3 and sum(1 for x in s_hist if float(x.get("pnl", 0)) > 0) / len(s_hist) >= 0.55) else (-2.5 if (len(s_hist) >= 3 and sum(1 for x in s_hist if float(x.get("pnl", 0)) > 0) / len(s_hist) < 0.40) else 0.0)
+                        score = ed + (1.5 if is_maker else 0.0) + c_bonus + s_bonus
                         if best is None or score > best[0]: best = (score, ed, t, c, sd, sk, entry_px, fv, rs, obi, mdc, is_maker)
                 if best and not pend and len(pos) < 3:
                     score, ed, t, c, sd, sk, ask, fv, rs, obi, md, is_maker = best; st = md.get("strat", "AUTO")
@@ -283,7 +285,14 @@ def run():
                             cd[t] = now + (45 if ("429" in str(rsn_ai) or "QUOTA" in str(rsn_ai)) else 15)
                         else:
                             print(f"[AI APPROVE] {t} | {rsn_ai}", flush=True)
-                            sz = 2 if (ask >= 58 and bal >= 1000) else 1; res = cli.place_order(t, sd, "buy", sz, ask)
+                            ex_recent = [json.loads(l) for l in open(LOG_PATH, errors="ignore") if '"EXIT"' in l][-10:] if LOG_PATH.exists() else []
+                            w_streak = 0
+                            for x in reversed(ex_recent):
+                                if float(x.get("pnl", 0)) > 0: w_streak += 1
+                                else: break
+                            max_sz = max(1, int((bal * 0.22) // max(ask, 1)))
+                            base_sz = 3 if (w_streak >= 2 and ed >= 8.0 and bal >= 1000) else (2 if ((w_streak >= 1 or ask >= 58) and bal >= 1000) else 1)
+                            sz = min(base_sz, max_sz); res = cli.place_order(t, sd, "buy", sz, ask)
                             oid = res.get("order", {}).get("order_id") or res.get("order_id")
                             if oid:
                                 pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": st, "px": ask, "q": sz, "ts": now, "card": md.get("strat", "AUTO"), "ai_cfg": ai_cfg}
