@@ -259,11 +259,11 @@ def run():
                             cd[t] = now + 15
                         else:
                             print(f"[AI APPROVE] {t} | {rsn_ai}", flush=True)
-                            res = cli.place_order(t, sd, "buy", 1, ask)
+            sz = 2 if ask >= 58 else 1; res = cli.place_order(t, sd, "buy", sz, ask)
                             oid = res.get("order", {}).get("order_id") or res.get("order_id")
                             if oid:
-                                pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": st, "px": ask, "q": 1, "ts": now, "card": md.get("strat", "AUTO"), "ai_cfg": ai_cfg}
-                                print(f"[BUY] {t} ({sd.upper()}) 1x @{ask}c | Mode:{st} | RSI:{md.get('rsi',50):.1f}", flush=True)
+                                pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": st, "px": ask, "q": sz, "ts": now, "card": md.get("strat", "AUTO"), "ai_cfg": ai_cfg}
+                                print(f"[BUY] {t} ({sd.upper()}) {sz}x @{ask}c | Mode:{st} | RSI:{md.get('rsi',50):.1f}", flush=True)
                 ex_all = [json.loads(ln) for ln in open(LOG_PATH, errors="ignore") if '"EXIT"' in ln] if LOG_PATH.exists() else []
                 wc = sum(1 for e in ex_all if float(e.get("pnl", 0)) > 0)
                 nc = sum(float(e.get("pnl", 0)) for e in ex_all)
