@@ -136,7 +136,12 @@ def run():
     cfg = json.loads(CFG_PATH.read_text()) if CFG_PATH.exists() else {}
     cli = KalshiClient(cfg["api_key_id"], cfg["private_key_path"])
     cd, fills = load_state()
-    state, pend, mkt_map, last_data = {}, None, {}, {}
+    state_file = Path("active_state.json")
+    try:
+        state = json.loads(state_file.read_text()) if state_file.exists() else {}
+    except Exception:
+        state = {}
+    pend, mkt_map, last_data = None, {}, {}
     sp_hist = {c: deque(maxlen=30) for c in COINS}
     last_mkt_t = last_bal_t = 0
     bal = cli.get_balance_cents()
@@ -145,7 +150,11 @@ def run():
         while True:
             try:
                 now = time.time()
-                if now - last_bal_t > 12.0:
+                try:
+                state_file.write_text(json.dumps(state))
+            except Exception:
+                pass
+            if now - last_bal_t > 12.0:
                     try:
                         bal, last_bal_t = cli.get_balance_cents(), now
                     except Exception:
