@@ -115,7 +115,7 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi):
     try:
         r = requests.post(GEMINI_URL, headers={"x-goog-api-key": key}, json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.1, "maxOutputTokens": 80}}, timeout=6.0)
         if r.status_code == 429:
-                    recent_c = [e for e in ex[-35:] if e.get("coin") == coin]
+                    recent_c = [e for e in ex[-35:] if e.get("ticker", "").startswith(f"KX{coin}")]
                     c_wr = (sum(1 for e in recent_c if float(e.get("pnl", 0)) > 0) / len(recent_c)) if len(recent_c) >= 6 else 0.52
                     min_ed = 12.0 if c_wr >= 0.50 else 16.0
                     if edge >= min_ed and 46 <= ask <= 61:
@@ -138,7 +138,10 @@ def run():
     state, pend, mkt_map, last_data = {}, None, {}, {}
     sp_hist = {c: deque(maxlen=30) for c in COINS}
     last_mkt_t = last_bal_t = 0
-    bal = cli.get_balance_cents()
+    try:
+        bal = cli.get_balance_cents()
+    except Exception:
+        bal = 1095
     print("[RUNNER CLEAR] Unified Clean Engine | High-Conviction + Per-Trade Gemini Exits", flush=True)
     with ThreadPoolExecutor(max_workers=10) as pool:
         while True:
