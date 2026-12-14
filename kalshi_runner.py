@@ -179,6 +179,7 @@ def run():
                     elif bid >= state[t]["tp"]: rsn = "TARGET_WIN"
                     elif state[t]["gt"] and bid <= state[t]["fl"]: rsn = "RATCHET_WIN"
                     elif wrong_side and bid <= state[t]["fl"]: rsn = "STRIKE_BREAK"
+                elif bid <= state[t]["et"] - 9: rsn = "HARD_FLOOR"
                     if rsn:
                         pnl = (bid - state[t]["et"]) * q - fee(state[t]["et"], q) - fee(bid, q)
                         cli.place_order(t, sd, "sell", q, bid if rsn in ("TARGET_WIN", "RATCHET_WIN") else max(1, bid - 1))
@@ -251,7 +252,7 @@ def run():
                 if best and not pend and len(pos) < 3:
                     score, ed, t, c, sd, sk, ask, fv, rs, obi, md, is_maker = best; st = md.get("strat", "AUTO")
                     print(f"[TOP] {t} ({sd.upper()}) Ask:{ask}c FV:{fv:.1f}c Edge:{ed:+.1f}c | Rem:{int(rs)}s", flush=True)
-                    if ask <= 88 and bal >= ask + fee(ask, 1) + 2:
+                    if 55 <= ask <= 70 and rs >= 180 and bal >= ask + fee(ask, 1) + 2:
                         md["strat"] = st
                         ok_ai, rsn_ai, ai_cfg = ask_gemini(t, c, sd, ask, fv, rs, md, btc, obi, str(LOG_PATH))
                         if not ok_ai:
