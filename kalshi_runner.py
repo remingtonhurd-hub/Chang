@@ -178,8 +178,7 @@ def run():
                     if ("15M" in t and rem_sec(mkt_map.get(t, {})) <= 75): rsn = "PRE_EXP_EXIT"
                     elif bid >= state[t]["tp"]: rsn = "TARGET_WIN"
                     elif state[t]["gt"] and bid <= state[t]["fl"]: rsn = "RATCHET_WIN"
-                    elif wrong_side and bid <= state[t]["fl"]: rsn = "STRIKE_BREAK"
-                elif bid <= state[t]["et"] - 9: rsn = "HARD_FLOOR"
+                    elif (wrong_side and bid <= state[t]["fl"]) or bid <= state[t]["et"] - 9: rsn = "HARD_FLOOR" if not wrong_side else "STRIKE_BREAK"
                     if rsn:
                         pnl = (bid - state[t]["et"]) * q - fee(state[t]["et"], q) - fee(bid, q)
                         cli.place_order(t, sd, "sell", q, bid if rsn in ("TARGET_WIN", "RATCHET_WIN") else max(1, bid - 1))
