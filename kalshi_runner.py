@@ -22,6 +22,7 @@ STRAT_CFG = {
     "VOLATILITY_SURGE":      {"min_ask": 25, "max_ask": 78, "min_edge": 3.5, "min_obi": 0.10, "stop": 5, "cushion": 5, "target": 95},
     "1H_TREND_RIDER":        {"min_ask": 25, "max_ask": 82, "min_edge": 2.2, "min_obi": 0.06, "stop": 6, "cushion": 5, "target": 96},
     "MOMENTUM_BREAKOUT":     {"min_ask": 30, "max_ask": 80, "min_edge": 2.5, "min_obi": 0.08, "stop": 5, "cushion": 4, "target": 94},
+    "MID_LATE_VALUE":         {"min_ask": 30, "max_ask": 59, "min_edge": 10.0, "min_obi": 0.0,  "stop": 6, "cushion": 3, "target": 90},
     "RUNNER":                {"min_ask": 30, "max_ask": 82, "min_edge": 2.5, "min_obi": 0.08, "stop": 5, "cushion": 4, "target": 95},
 }
 COINS = ["BTC", "ETH", "SOL", "XRP"]
@@ -248,7 +249,8 @@ def run():
                         elif vp >= 0.22 and vo and ((sd == "yes" and eu) or (sd == "no" and ed_f)): card = "VOLATILITY_SURGE"
                         elif "1H" in t and rs >= 600 and vo and ((sd == "yes" and eu and rv >= 52) or (sd == "no" and ed_f and rv <= 48)): card = "1H_TREND_RIDER"
                         elif vo and ((sd == "yes" and eu and rv >= 53) or (sd == "no" and ed_f and rv <= 47)) and dc >= 0.0004: card = "MOMENTUM_BREAKOUT"
-                        if not card: continue
+                        elif 180 <= rs <= 360 and 30 <= entry_px <= 59 and ed >= 10.0: card = "MID_LATE_VALUE"
+    if not card: continue
                         sc = STRAT_CFG[card]
                         if not (sc["min_ask"] <= entry_px <= sc["max_ask"]): continue
                         if ed < sc["min_edge"]: continue
