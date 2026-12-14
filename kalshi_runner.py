@@ -115,7 +115,7 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi):
     try:
         r = requests.post(GEMINI_URL, headers={"x-goog-api-key": key}, json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.1, "maxOutputTokens": 80}}, timeout=6.0)
         if r.status_code == 429:
-                    recent_c = [e for e in ex[-35:] if e.get("ticker", "").startswith(f"KX{coin}")]
+                    recent_c = [e for e in ex[-35:] if e.get("coin") == coin]
                     c_wr = (sum(1 for e in recent_c if float(e.get("pnl", 0)) > 0) / len(recent_c)) if len(recent_c) >= 6 else 0.52
                     min_ed = 12.0 if c_wr >= 0.50 else 16.0
                     if edge >= min_ed and 46 <= ask <= 61:
@@ -138,10 +138,7 @@ def run():
     state, pend, mkt_map, last_data = {}, None, {}, {}
     sp_hist = {c: deque(maxlen=30) for c in COINS}
     last_mkt_t = last_bal_t = 0
-    try:
-        bal = cli.get_balance_cents()
-    except Exception:
-        bal = 1095
+    bal = cli.get_balance_cents()
     print("[RUNNER CLEAR] Unified Clean Engine | High-Conviction + Per-Trade Gemini Exits", flush=True)
     with ThreadPoolExecutor(max_workers=10) as pool:
         while True:
@@ -187,9 +184,9 @@ def run():
                     if ("15M" in t and rem_sec(mkt_map.get(t, {})) <= 75): rsn = "PRE_EXP_EXIT"
                     elif bid >= state[t]["tp"]: rsn = "TARGET_WIN"
                     elif state[t]["gt"] and bid <= state[t]["fl"]: rsn = "RATCHET_WIN"
-                    elif (wrong_side and rs <= 90 and bid <= state[t]["fl"]) or bid <= state[t]["et"] - 9: rsn = "HARD_FLOOR" if not wrong_side else "STRIKE_BREAK"
+                    elif (wrong_side and bid <= state[t]["fl"]) or bid <= state[t]["et"] - 9: rsn = "HARD_FLOOR" if not wrong_side else "STRIKE_BREAK"
                     if rsn:
-                        q = max(1, int(round(q))); pnl = (bid - state[t]["et"]) * q - fee(state[t]["et"], q) - fee(bid, q)
+                        pnl = (bid - state[t]["et"]) * q - fee(state[t]["et"], q) - fee(bid, q)
                         cli.place_order(t, sd, "sell", q, bid if rsn in ("TARGET_WIN", "RATCHET_WIN") else max(1, bid - 2))
                         open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "EXIT", "ticker": t, "reason": rsn, "card": state[t].get("card", "AUTO"), "side": sd, "qty": q, "entry": state[t]["et"], "exit": bid, "pnl": pnl}) + "\n")
                         print(f"[EXIT] {t} ({rsn}) | {state[t]['et']}c->{bid}c | PnL:{pnl:+.1f}c", flush=True)
@@ -259,7 +256,7 @@ def run():
                         if best is None or score > best[0]: best = (score, ed, t, c, sd, sk, entry_px, fv, rs, obi, mdc, is_maker)
                 if best and not pend and len(pos) < 3:
                     score, ed, t, c, sd, sk, ask, fv, rs, obi, md, is_maker = best; st = md.get("strat", "AUTO")
-                    if ask > 68:
+                    if ask > 61:
                         cd[t] = now + 10
                         continue
                     print(f"[TOP] {t} ({sd.upper()}) Ask:{ask}c FV:{fv:.1f}c Edge:{ed:+.1f}c | Rem:{int(rs)}s", flush=True)
