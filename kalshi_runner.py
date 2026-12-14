@@ -259,7 +259,7 @@ def run():
                             cd[t] = now + 15
                         else:
                             print(f"[AI APPROVE] {t} | {rsn_ai}", flush=True)
-            sz = 2 if ask >= 58 else 1; res = cli.place_order(t, sd, "buy", sz, ask)
+                            sz = 2 if ask >= 58 else 1; res = cli.place_order(t, sd, "buy", sz, ask)
                             oid = res.get("order", {}).get("order_id") or res.get("order_id")
                             if oid:
                                 pend = {"id": oid, "t": t, "c": c, "sd": sd, "sk": sk, "mode": st, "px": ask, "q": sz, "ts": now, "card": md.get("strat", "AUTO"), "ai_cfg": ai_cfg}
