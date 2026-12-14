@@ -250,7 +250,7 @@ def run():
                         elif "1H" in t and rs >= 600 and vo and ((sd == "yes" and eu and rv >= 52) or (sd == "no" and ed_f and rv <= 48)): card = "1H_TREND_RIDER"
                         elif vo and ((sd == "yes" and eu and rv >= 53) or (sd == "no" and ed_f and rv <= 47)) and dc >= 0.0004: card = "MOMENTUM_BREAKOUT"
                         elif 180 <= rs <= 360 and 30 <= entry_px <= 59 and ed >= 10.0: card = "MID_LATE_VALUE"
-    if not card: continue
+                        if not card: continue
                         sc = STRAT_CFG[card]
                         if not (sc["min_ask"] <= entry_px <= sc["max_ask"]): continue
                         if ed < sc["min_edge"]: continue
