@@ -155,7 +155,7 @@ def run():
                     if not state.get(t):
                         ac = (pend or {}).get("ai_cfg") or {}
                         ep = fills.get(t, 0) if fills.get(t, 0) > 0 else bid
-                        state[t] = {"c": ca, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": (pend or {}).get("mode", "RUNNER"), "et": ep, "q": q, "pk": max(ep, bid), "fl": ep - max(ac.get("stop", 8), 8), "rt": ac.get("ratchet", 3), "tp": max(ac.get("target", 94), 92), "gt": None}
+                        state[t] = {"c": ca, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": (pend or {}).get("mode", "RUNNER"), "et": ep, "q": q, "pk": max(ep, bid), "fl": ep - max(ac.get("stop", 8), 8), "rt": max(ac.get("ratchet", 6), 6), "tp": max(ac.get("target", 94), 92), "gt": None}
                         if pend and pend.get("t") == t:
                             open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "FILL", "ticker": t, "side": sd, "qty": q, "entry": ep}) + "\n")
                             print(f"[FILL] {t} ({sd.upper()}) {q}x @{ep}c | S:{state[t]['fl']}c R:+{state[t]['rt']}c T:{state[t]['tp']}c", flush=True)
@@ -163,7 +163,7 @@ def run():
                     state[t]["pk"] = max(state[t]["pk"], bid)
                     min_win_px = state[t]["et"] + fee(state[t]["et"], 1) + fee(bid, 1) + state[t].get("rt", 4)
                     if state[t]["pk"] >= min_win_px + 2:
-                        state[t]["fl"] = max(state[t]["fl"], min_win_px, state[t]["pk"] - 2)
+                        state[t]["fl"] = max(state[t]["fl"], min_win_px, state[t]["pk"] - 4)
                         if not state[t]["gt"]: state[t]["gt"] = now
                     mom_up = (sd == "yes" and last_data.get(ca, {}).get("e9", 0) > last_data.get(ca, {}).get("e21", 0)) or (sd == "no" and last_data.get(ca, {}).get("e9", 0) < last_data.get(ca, {}).get("e21", 0))
                     if state[t].get("card") != "RUNNER" and state[t]["pk"] >= state[t]["et"] + 6 and mom_up:
