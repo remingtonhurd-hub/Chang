@@ -114,7 +114,13 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi):
     ])
     try:
         r = requests.post(GEMINI_URL, headers={"x-goog-api-key": key}, json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.1, "maxOutputTokens": 80}}, timeout=6.0)
-        if r.status_code == 429: return False, "AI_429_SKIP", {"stop": 5, "ratchet": 3, "target": 94}
+        if r.status_code == 429:
+                    recent_c = [e for e in ex[-35:] if e.get("coin") == coin]
+                    c_wr = (sum(1 for e in recent_c if float(e.get("pnl", 0)) > 0) / len(recent_c)) if len(recent_c) >= 6 else 0.52
+                    min_ed = 18.0 if c_wr >= 0.50 else 24.0
+                    if edge >= min_ed and 46 <= ask <= 61:
+                        return True, f"SELF_LEARN_OK(WR:{c_wr:.0%})", {"stop": 9, "ratchet": 6, "target": 92}
+                    return False, "AI_429_SKIP", {"stop": 9, "ratchet": 6, "target": 92}
         raw = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
         mj = re.search(r"\{.*\}", raw, re.DOTALL)
         if mj:
@@ -163,7 +169,7 @@ def run():
                     state[t]["pk"] = max(state[t]["pk"], bid)
                     min_win_px = state[t]["et"] + fee(state[t]["et"], 1) + fee(bid, 1) + state[t].get("rt", 4)
                     if state[t]["pk"] >= min_win_px + 2:
-                        state[t]["fl"] = max(state[t]["fl"], min_win_px, state[t]["pk"] - 4)
+                        state[t]["fl"] = max(state[t]["fl"], min_win_px, state[t]["pk"] - 6)
                         if not state[t]["gt"]: state[t]["gt"] = now
                     mom_up = (sd == "yes" and last_data.get(ca, {}).get("e9", 0) > last_data.get(ca, {}).get("e21", 0)) or (sd == "no" and last_data.get(ca, {}).get("e9", 0) < last_data.get(ca, {}).get("e21", 0))
                     if state[t].get("card") != "RUNNER" and state[t]["pk"] >= state[t]["et"] + 6 and mom_up:
@@ -181,7 +187,7 @@ def run():
                     elif (wrong_side and bid <= state[t]["fl"]) or bid <= state[t]["et"] - 9: rsn = "HARD_FLOOR" if not wrong_side else "STRIKE_BREAK"
                     if rsn:
                         pnl = (bid - state[t]["et"]) * q - fee(state[t]["et"], q) - fee(bid, q)
-                        cli.place_order(t, sd, "sell", q, bid if rsn in ("TARGET_WIN", "RATCHET_WIN") else max(1, bid - 1))
+                        cli.place_order(t, sd, "sell", q, bid if rsn in ("TARGET_WIN", "RATCHET_WIN") else max(1, bid - 2))
                         open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "EXIT", "ticker": t, "reason": rsn, "card": state[t].get("card", "AUTO"), "side": sd, "qty": q, "entry": state[t]["et"], "exit": bid, "pnl": pnl}) + "\n")
                         print(f"[EXIT] {t} ({rsn}) | {state[t]['et']}c->{bid}c | PnL:{pnl:+.1f}c", flush=True)
                         if pnl < 0 or rsn in ("STRIKE_LOSS", "HARD_FLOOR"): cd[t] = now + 15
@@ -250,13 +256,16 @@ def run():
                         if best is None or score > best[0]: best = (score, ed, t, c, sd, sk, entry_px, fv, rs, obi, mdc, is_maker)
                 if best and not pend and len(pos) < 3:
                     score, ed, t, c, sd, sk, ask, fv, rs, obi, md, is_maker = best; st = md.get("strat", "AUTO")
-                    print(f"[TOP] {t} ({sd.upper()}) Ask:{ask}c FV:{fv:.1f}c Edge:{ed:+.1f}c | Rem:{int(rs)}s", flush=True)
+                    if ask > 61:
+                cd[t] = now + 10
+                continue
+            print(f"[TOP] {t} ({sd.upper()}) Ask:{ask}c FV:{fv:.1f}c Edge:{ed:+.1f}c | Rem:{int(rs)}s", flush=True)
                     if 55 <= ask <= 78 and rs >= 180 and bal >= ask + fee(ask, 1) + 2:
                         md["strat"] = st
                         ok_ai, rsn_ai, ai_cfg = ask_gemini(t, c, sd, ask, fv, rs, md, btc, obi, str(LOG_PATH))
                         if not ok_ai:
                             print(f"[AI VETO] {t} ({sd.upper()}) @{ask}c | {rsn_ai}", flush=True)
-                            cd[t] = now + 15
+                            cd[t] = now + (45 if ("429" in str(rsn_ai) or "QUOTA" in str(rsn_ai)) else 15)
                         else:
                             print(f"[AI APPROVE] {t} | {rsn_ai}", flush=True)
                             sz = 2 if (ask >= 58 and bal >= 1000) else 1; res = cli.place_order(t, sd, "buy", sz, ask)
