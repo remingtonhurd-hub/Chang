@@ -248,10 +248,10 @@ def run():
                         mdc = dict(md); mdc["strat"] = card
                         score = ed + (1.5 if is_maker else 0.0) + c_bonus
                         if best is None or score > best[0]: best = (score, ed, t, c, sd, sk, entry_px, fv, rs, obi, mdc, is_maker)
-                if best and not pend and len(pos) < 2:
+                if best and not pend and len(pos) < 3:
                     score, ed, t, c, sd, sk, ask, fv, rs, obi, md, is_maker = best; st = md.get("strat", "AUTO")
                     print(f"[TOP] {t} ({sd.upper()}) Ask:{ask}c FV:{fv:.1f}c Edge:{ed:+.1f}c | Rem:{int(rs)}s", flush=True)
-                    if bal >= ask + fee(ask, 1) + 2:
+                    if ask <= 88 and bal >= ask + fee(ask, 1) + 2:
                         md["strat"] = st
                         ok_ai, rsn_ai, ai_cfg = ask_gemini(t, c, sd, ask, fv, rs, md, btc, obi, str(LOG_PATH))
                         if not ok_ai:
