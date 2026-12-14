@@ -117,7 +117,7 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi):
         if r.status_code == 429:
                     recent_c = [e for e in ex[-35:] if e.get("coin") == coin]
                     c_wr = (sum(1 for e in recent_c if float(e.get("pnl", 0)) > 0) / len(recent_c)) if len(recent_c) >= 6 else 0.52
-                    min_ed = 18.0 if c_wr >= 0.50 else 24.0
+                    min_ed = 12.0 if c_wr >= 0.50 else 16.0
                     if edge >= min_ed and 46 <= ask <= 61:
                         return True, f"SELF_LEARN_OK(WR:{c_wr:.0%})", {"stop": 9, "ratchet": 6, "target": 92}
                     return False, "AI_429_SKIP", {"stop": 9, "ratchet": 6, "target": 92}
