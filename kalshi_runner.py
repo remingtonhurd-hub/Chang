@@ -155,7 +155,7 @@ def run():
                     if not state.get(t):
                         ac = (pend or {}).get("ai_cfg") or {}
                         ep = fills.get(t, 0) if fills.get(t, 0) > 0 else bid
-                        state[t] = {"c": ca, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": (pend or {}).get("mode", "RUNNER"), "et": ep, "q": q, "pk": max(ep, bid), "fl": ep - ac.get("stop", 5), "rt": ac.get("ratchet", 3), "tp": ac.get("target", 94), "gt": None}
+                        state[t] = {"c": ca, "sd": sd, "sk": float(mkt_map.get(t, {}).get("floor_strike") or 0), "mode": (pend or {}).get("mode", "RUNNER"), "et": ep, "q": q, "pk": max(ep, bid), "fl": ep - max(ac.get("stop", 8), 8), "rt": ac.get("ratchet", 3), "tp": max(ac.get("target", 94), 92), "gt": None}
                         if pend and pend.get("t") == t:
                             open(LOG_PATH, "a").write(json.dumps({"ts": now, "event": "FILL", "ticker": t, "side": sd, "qty": q, "entry": ep}) + "\n")
                             print(f"[FILL] {t} ({sd.upper()}) {q}x @{ep}c | S:{state[t]['fl']}c R:+{state[t]['rt']}c T:{state[t]['tp']}c", flush=True)
