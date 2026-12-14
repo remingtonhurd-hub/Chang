@@ -151,10 +151,10 @@ def run():
             try:
                 now = time.time()
                 try:
-                state_file.write_text(json.dumps(state))
-            except Exception:
-                pass
-            if now - last_bal_t > 12.0:
+                    state_file.write_text(json.dumps(state))
+                except Exception:
+                    pass
+                if now - last_bal_t > 12.0:
                     try:
                         bal, last_bal_t = cli.get_balance_cents(), now
                     except Exception:
