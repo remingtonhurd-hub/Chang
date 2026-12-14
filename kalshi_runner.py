@@ -117,8 +117,8 @@ def ai_gatekeeper(ticker, coin, side, ask, fv, rem_s, md, btc, obi):
         if r.status_code == 429:
                     recent_c = [e for e in ex[-35:] if e.get("coin") == coin]
                     c_wr = (sum(1 for e in recent_c if float(e.get("pnl", 0)) > 0) / len(recent_c)) if len(recent_c) >= 6 else 0.52
-                    min_ed = 12.0 if c_wr >= 0.50 else 16.0
-                    if edge >= min_ed and 46 <= ask <= 61:
+                    min_ed = 2.0 if c_wr >= 0.50 else 3.5
+                    if edge >= min_ed:
                         return True, f"SELF_LEARN_OK(WR:{c_wr:.0%})", {"stop": 9, "ratchet": 6, "target": 92}
                     return False, "AI_429_SKIP", {"stop": 9, "ratchet": 6, "target": 92}
         raw = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
@@ -176,7 +176,7 @@ def run():
                         state[t]["fl"] = max(state[t]["fl"], min_win_px, state[t]["pk"] - 6)
                         if not state[t]["gt"]: state[t]["gt"] = now
                     mom_up = (sd == "yes" and last_data.get(ca, {}).get("e9", 0) > last_data.get(ca, {}).get("e21", 0)) or (sd == "no" and last_data.get(ca, {}).get("e9", 0) < last_data.get(ca, {}).get("e21", 0))
-                    if state[t].get("card") != "RUNNER" and state[t]["pk"] >= state[t]["et"] + 6 and mom_up:
+                    if state[t].get("card") != "RUNNER" and state[t]["pk"] >= state[t]["et"] + 4 and mom_up:
                         if state[t].get("tp_oid"):
                             try: cli.cancel_order(state[t]["tp_oid"])
                             except Exception: pass
@@ -186,7 +186,7 @@ def run():
                     wrong_side = spn > 0 and state[t]["sk"] > 0 and ((sd == "yes" and spn < state[t]["sk"]) or (sd == "no" and spn > state[t]["sk"]))
                     rsn = None
                     if ("15M" in t and rem_sec(mkt_map.get(t, {})) <= 75): rsn = "PRE_EXP_EXIT"
-                    elif bid >= state[t]["tp"]: rsn = "TARGET_WIN"
+                    elif bid >= state[t]["tp"] and not mom_up: rsn = "TARGET_WIN"
                     elif state[t]["gt"] and bid <= state[t]["fl"]: rsn = "RATCHET_WIN"
                     elif (wrong_side and bid <= state[t]["fl"]) or bid <= state[t]["et"] - 9: rsn = "HARD_FLOOR" if not wrong_side else "STRIKE_BREAK"
                     if rsn:
@@ -265,7 +265,7 @@ def run():
                         continue
                     print(f"[TOP] {t} ({sd.upper()}) Ask:{ask}c FV:{fv:.1f}c Edge:{ed:+.1f}c | Rem:{int(rs)}s", flush=True)
                     if 55 <= ask <= 78 and rs >= 180 and bal >= ask + fee(ask, 1) + 2:
-                        md["strat"] = st
+                        pass  # Global 55-78 override removed
                         ok_ai, rsn_ai, ai_cfg = ask_gemini(t, c, sd, ask, fv, rs, md, btc, obi, str(LOG_PATH))
                         if not ok_ai:
                             print(f"[AI VETO] {t} ({sd.upper()}) @{ask}c | {rsn_ai}", flush=True)
