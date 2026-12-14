@@ -144,7 +144,11 @@ def run():
         while True:
             try:
                 now = time.time()
-                if now - last_bal_t > 2.5: bal, last_bal_t = cli.get_balance_cents(), now
+                if now - last_bal_t > 12.0:
+                    try:
+                        bal, last_bal_t = cli.get_balance_cents(), now
+                    except Exception:
+                        last_bal_t = now + 8.0
                 if now - last_mkt_t > 8 or not mkt_map: mkt_map = {m["ticker"]: m for c in COINS for m in cli.get_open_markets(f"KX{c}15M")}; last_mkt_t = now
                 pos = [p for p in cli.get_positions() if abs(float(p.get("position_fp") or p.get("position") or 0)) >= 1.0]
                 act = set()
